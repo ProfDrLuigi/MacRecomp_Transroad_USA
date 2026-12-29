@@ -21,7 +21,7 @@ The launcher also accepts the direct `GameData` folder. It hashes staged copies,
 
 ## Windows x64
 
-The native Win32 launcher uses GDI+ and BCrypt. Build with MinGW-w64 and Python with Pillow. The Windows build uses w64devkit GCC 16.2.0.
+The native Win32 launcher uses GDI+, BCrypt and WinHTTP. Build with MinGW-w64 and Python with Pillow. The Windows build uses w64devkit GCC 16.2.0.
 
 ```sh
 python3 -B dev/build_windows.py "$OUT/Windows"
@@ -42,9 +42,9 @@ The script verifies the local files, excludes the three Mac renderer DLLs and pa
 
 ## Language selection
 
-[work.zip](../work.zip) contains the seven original `.loca` files in `Localization/`. The build verifies each entry against [inputs.json](inputs.json) and generates a table of byte offsets for the stored ZIP entries. [pack.py](pack.py) checks that the bytes at each offset match the extracted bundle. The Mac app includes the archive in its resources. The Windows launcher embeds it as a resource in the executable.
+[work.zip](../work.zip) contains the seven original `.loca` files in `Localization/`. The build verifies each entry against [inputs.json](inputs.json) and generates a table of byte offsets for the stored ZIP entries. [pack.py](pack.py) checks that the bytes at each offset match the extracted bundle. The builds include the pinned GitHub path, the archive size and SHA-256 digest, and the entry table. The launchers fetch the archive over HTTPS using NSURLSession on macOS and WinHTTP on Windows.
 
-The launchers use [languages.inc](languages.inc) for the game IDs and OS locales. [launcher_text.inc](port/launcher_text.inc) provides the UI strings in the same order. The first launch installs the seven bundles in the local profile. Each later launch verifies the cached files and replaces any damaged or missing file from the embedded archive.
+The launchers use [languages.inc](languages.inc) for the game IDs and OS locales. [launcher_text.inc](port/launcher_text.inc) provides the UI strings in the same order. The first import or launch downloads the archive, verifies its size and digest, then installs the seven bundles in the profile. A receipt records the verified archive digest. Later launches check each local file and only download the archive again when a file needs repair or the archive digest changes.
 
 The launcher passes `TRANSROAD_LANGUAGE` and `TRANSROAD_LOCALIZATION_DIR` to the prepared game. The startup hook selects the bundle before the first localization load. The same directory serves later in-game language changes. The Windows launcher accepts `--play --language french` for a single launch with the prepared game. The standalone Steam player uses its installed language.
 
@@ -54,4 +54,4 @@ The launcher passes `TRANSROAD_LANGUAGE` and `TRANSROAD_LOCALIZATION_DIR` to the
 python3 -B dev/distribute.py "$APP" "$OUT/Windows/TransRoad USA.exe" "$OUT/Release"
 ```
 
-The distribution script verifies the Mac signature, rejects bundled GameData, tests the ZIP contents and writes SHA-256 sidecars. Keep the converted game, original installation, saved games, diagnostic logs and compiled intermediates outside the repository.
+The distribution script verifies the Mac signature, checks for embedded game and language files, tests the ZIP contents and writes SHA-256 sidecars. Keep the converted game, original installation, saved games, diagnostic logs and compiled intermediates outside the repository.

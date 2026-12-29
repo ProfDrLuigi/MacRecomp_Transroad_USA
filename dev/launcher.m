@@ -314,6 +314,10 @@ int main(int argc, char **argv) {
         }
         NSString *failure = prepareGame(state,source,importOnly);
         if (failure) return fail([NSString stringWithFormat:@"%@ %@",localized(kInvalid),failure],interactive);
+#if TRANSROAD_PACKS
+        NSURL *directory = installLanguages(state);
+        if (!directory) return fail(localized(kPackError),interactive);
+#endif
         if (importOnly) return 0;
         NSURL *config = [state URLByAppendingPathComponent:@"Launcher.plist"];
         NSMutableDictionary *settings = [NSMutableDictionary dictionaryWithContentsOfURL:config] ?: [NSMutableDictionary dictionary];
@@ -326,10 +330,7 @@ int main(int argc, char **argv) {
         [settings removeObjectForKey:@"Resolution"];
 #endif
         NSURL *game = [state URLByAppendingPathComponent:@"GameData" isDirectory:YES];
-#if TRANSROAD_PACKS
-        NSURL *directory = installLanguages(state);
-        if (!directory) return fail(localized(kNoLanguage),interactive);
-#else
+#if !TRANSROAD_PACKS
         NSURL *directory = [game URLByAppendingPathComponent:@"TransRoadUSA_Data/Localization"];
 #endif
         NSDictionary *available = languages(directory);

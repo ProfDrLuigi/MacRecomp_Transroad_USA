@@ -25,6 +25,12 @@ def package(mac, exe, out):
         raise ValueError("This is a full local build. Use the wrapper.")
     if (mac / "Contents/Resources/inputs.json").read_bytes() != (DEV / "inputs.json").read_bytes():
         raise ValueError("Stale Mac import manifest")
+    if any(f.name == "work.zip" or f.suffix.lower() == ".loca" for f in mac.rglob("*")):
+        raise ValueError("Unexpected language files in the Mac wrapper")
+    binary = exe.read_bytes()
+    with zipfile.ZipFile(PROJECT / "work.zip") as pack:
+        if any(pack.read(name) in binary for name in pack.namelist()):
+            raise ValueError("Unexpected language files in the Windows launcher")
     subprocess.run(["codesign", "--verify", "--deep", "--strict", mac], check=True)
     out.mkdir(exist_ok=True, parents=True)
     maczip = out / MAC

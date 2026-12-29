@@ -297,7 +297,7 @@ int main(int argc, char **argv) {
         NSURL *game = [bundle.resourceURL URLByAppendingPathComponent:@"GameData" isDirectory:YES];
 #if TRANSROAD_PACKS
         NSURL *directory = installLanguages(state);
-        if (!directory) return fail(localized(kNoLanguage),interactive);
+        if (!directory) return fail(localized(kPackError),interactive);
 #else
         NSURL *directory = [game URLByAppendingPathComponent:@"TransRoadUSA_Data/Localization"];
 #endif

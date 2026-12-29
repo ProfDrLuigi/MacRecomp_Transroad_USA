@@ -37,6 +37,13 @@ MESSAGE(Invalid, "The prepared game data is missing or invalid.", "Die vorbereit
     "Brak przygotowanych danych gry lub są one nieprawidłowe.", "Подготовленные данные игры отсутствуют или повреждены.", "Připravená data hry chybí nebo jsou neplatná.")
 MESSAGE(Missing, "Game files are missing.", "Spieldateien fehlen.", "Des fichiers du jeu sont manquants.", "Faltan archivos del juego.", "Brakuje plików gry.", "Отсутствуют файлы игры.", "Chybí soubory hry.")
 MESSAGE(NoLanguage, "No supported language files found.", "Keine unterstützten Sprachdateien gefunden.", "Aucun fichier de langue pris en charge.", "No hay archivos de idioma compatibles.", "Brak obsługiwanych plików językowych.", "Нет поддерживаемых языковых файлов.", "Chybí podporované jazykové soubory.")
+MESSAGE(PackError, "Could not install work.zip from GitHub. Check the connection and retry.",
+    "Installation von work.zip fehlgeschlagen. Verbindung zu GitHub prüfen und erneut versuchen.",
+    "Échec de l’installation de work.zip. Vérifiez la connexion à GitHub et réessayez.",
+    "No se pudo instalar work.zip. Comprueba la conexión a GitHub y vuelve a intentarlo.",
+    "Nie udało się zainstalować work.zip. Sprawdź połączenie z GitHub i spróbuj ponownie.",
+    "Не удалось установить work.zip. Проверьте соединение с GitHub и повторите попытку.",
+    "Instalace work.zip se nezdařila. Zkontrolujte připojení ke GitHubu a zkuste to znovu.")
 MESSAGE(Folder, "Game folder", "Spielordner", "Dossier du jeu", "Carpeta del juego", "Folder gry", "Папка игры", "Složka hry")
 MESSAGE(Browse, "Browse …", "Auswählen …", "Parcourir …", "Examinar …", "Wybierz …", "Обзор …", "Vybrat …")
 MESSAGE(ChooseFolder, "Select the folder containing TransRoadUSA.exe.", "Spielordner mit TransRoadUSA.exe auswählen.",

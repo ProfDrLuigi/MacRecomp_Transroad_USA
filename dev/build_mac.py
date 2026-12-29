@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 from cover import make_icons
-from pack import stage_pack
+from pack import index_pack
 
 DEV = Path(__file__).resolve().parent
 PROJECT = DEV.parent
@@ -68,8 +68,7 @@ def build_mac(source, destination, full):
         else:
             info["CFBundleIdentifier"] = "org.pcnative.transroad-usa.wrapper"
             shutil.copyfile(INPUTS, resources / INPUTS.name)
-        stage_pack(PROJECT / "work.zip", Path(tmp), MANIFEST["languages"])
-        shutil.move(Path(tmp) / "work.zip", resources / "work.zip")
+        index_pack(PROJECT / "work.zip", Path(tmp), MANIFEST["languages"])
         make_icons(ART, resources)
         info["CFBundleIconFile"] = "AppIcon.icns"
         (base / "Info.plist").write_bytes(plistlib.dumps(info))

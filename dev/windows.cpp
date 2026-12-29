@@ -1,5 +1,6 @@
 #define NOMINMAX
 #include <windows.h>
+#include <winhttp.h>
 #include <shlobj.h>
 #include <gdiplus.h>
 #include <bcrypt.h>
@@ -11,6 +12,7 @@
 #include <string>
 #include <vector>
 #include "inputs.h"
+#include "pack_info.h"
 
 namespace fs = std::filesystem;
 using std::wstring;
@@ -65,6 +67,14 @@ static bool loadCover() {
     cover.reset(Gdiplus::Image::FromStream(stream));
     return cover && cover->GetLastStatus() == Gdiplus::Ok;
 }
+static bool hashMatches(const std::array<unsigned char, 32> &bytes, const char *expected) {
+    const char digits[] = "0123456789abcdef";
+    for (size_t i = 0; i < bytes.size(); ++i) {
+        if (expected[i*2] != digits[bytes[i] >> 4] || expected[i*2+1] != digits[bytes[i] & 15]) return false;
+    }
+    return true;
+}
+
 static bool fileMatches(const fs::path &path, const char *expected) {
     HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
         OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
@@ -85,10 +95,7 @@ static bool fileMatches(const fs::path &path, const char *expected) {
     if (hash) BCryptDestroyHash(hash);
     if (algorithm) BCryptCloseAlgorithmProvider(algorithm, 0);
     CloseHandle(file);
-    const char digits[] = "0123456789abcdef";
-    for (size_t i = 0; good && i < bytes.size(); ++i)
-        good = expected[i*2] == digits[bytes[i] >> 4] && expected[i*2+1] == digits[bytes[i] & 15];
-    return good;
+    return good && hashMatches(bytes, expected);
 }
 static bool identify() {
     if (folder.empty()) return false;
@@ -128,16 +135,50 @@ static fs::path languageDirectory() {
     return converted ? ini.parent_path() / L"Localization" : folder / L"TransRoadUSA_Data/Localization";
 }
 
+struct HttpHandle {
+    HINTERNET handle;
+    ~HttpHandle() { if (handle) WinHttpCloseHandle(handle); }
+};
+
+static bool downloadLanguages(std::vector<unsigned char> &archive) {
+    HttpHandle session{WinHttpOpen(L"TransRoad USA Launcher/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+        WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0)};
+    if (!session.handle) return false;
+    WinHttpSetTimeouts(session.handle, 10000, 10000, 15000, 20000);
+    HttpHandle server{WinHttpConnect(session.handle, L"raw.githubusercontent.com", INTERNET_DEFAULT_HTTPS_PORT, 0)};
+    if (!server.handle) return false;
+    HttpHandle request{WinHttpOpenRequest(server.handle, L"GET", L"" PACK_PATH, nullptr,
+        WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE | WINHTTP_FLAG_REFRESH)};
+    if (!request.handle ||
+        !WinHttpSendRequest(request.handle, WINHTTP_NO_ADDITIONAL_HEADERS, 0, nullptr, 0, 0, 0) ||
+        !WinHttpReceiveResponse(request.handle, nullptr)) return false;
+    DWORD status = 0, length = sizeof(status);
+    if (!WinHttpQueryHeaders(request.handle, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+        WINHTTP_HEADER_NAME_BY_INDEX, &status, &length, WINHTTP_NO_HEADER_INDEX) || status != 200) return false;
+    archive.resize(PACK_SIZE + 1);
+    DWORD total = 0;
+    while (total < archive.size()) {
+        DWORD count = 0;
+        if (!WinHttpReadData(request.handle, archive.data() + total, DWORD(archive.size() - total), &count)) return false;
+        if (!count) break;
+        total += count;
+    }
+    if (total != PACK_SIZE) return false;
+    BCRYPT_ALG_HANDLE algorithm = nullptr;
+    if (BCryptOpenAlgorithmProvider(&algorithm, BCRYPT_SHA256_ALGORITHM, nullptr, 0) != 0) return false;
+    std::array<unsigned char, 32> hash{};
+    bool good = BCryptHash(algorithm, nullptr, 0, archive.data(), total, hash.data(), DWORD(hash.size())) == 0;
+    BCryptCloseAlgorithmProvider(algorithm, 0);
+    return good && hashMatches(hash, PACK_SHA256);
+}
+
 static bool installLanguages() {
     const auto directory = languageDirectory();
     std::error_code error;
     fs::create_directories(directory, error);
     if (error) return false;
-    auto resource = FindResourceW(nullptr, MAKEINTRESOURCEW(11), RT_RCDATA);
-    if (!resource) return false;
-    const auto size = SizeofResource(nullptr, resource);
-    const auto bytes = static_cast<const char *>(LockResource(LoadResource(nullptr, resource)));
-    if (!bytes) return false;
+    const bool installed = read(L"LanguagePack") == L"" PACK_SHA256;
+    std::vector<unsigned char> archive;
     const struct { const wchar_t *name; DWORD offset, count; const char *hash; } packs[] = {
 #define PACK(name, offset, length, sha) { L##name, offset, length, sha },
 #include "packs.inc"
@@ -145,14 +186,15 @@ static bool installLanguages() {
     };
     for (const auto &pack : packs) {
         const auto target = directory / pack.name;
-        if (fileMatches(target, pack.hash)) continue;
-        if (pack.offset > size || pack.count > size - pack.offset) return false;
+        if (installed && fileMatches(target, pack.hash)) continue;
+        if (archive.empty() && !downloadLanguages(archive)) return false;
+        if (pack.offset > PACK_SIZE || pack.count > PACK_SIZE - pack.offset) return false;
         auto temp = target;
         temp += L"." + std::to_wstring(GetCurrentProcessId()) + L".tmp";
         HANDLE output = CreateFileW(temp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (output == INVALID_HANDLE_VALUE) return false;
         DWORD written = 0;
-        bool good = WriteFile(output, bytes + pack.offset, pack.count, &written, nullptr) && written == pack.count;
+        bool good = WriteFile(output, archive.data() + pack.offset, pack.count, &written, nullptr) && written == pack.count;
         CloseHandle(output);
         if (!good || !fileMatches(temp, pack.hash) ||
             !MoveFileExW(temp.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING)) {
@@ -160,11 +202,11 @@ static bool installLanguages() {
             return false;
         }
     }
-    return true;
+    return installed || WritePrivateProfileStringW(L"Launcher", L"LanguagePack", L"" PACK_SHA256, ini.c_str());
 }
 
 static wstring verifyLanguages() {
-    if (converted) return installLanguages() ? L"" : text(kNoLanguage);
+    if (converted) return installLanguages() ? L"" : text(kPackError);
     bool found = false;
     for (const auto &entry : languageFiles) {
         auto path = folder / L"TransRoadUSA_Data/Localization" / entry.name;
@@ -251,11 +293,15 @@ static void refresh() {
     SendMessageW(item(Directory),EM_SETSEL,0,-1);
     SendMessageW(item(Directory),EM_SETSEL,-1,-1);
     bool valid = identify();
+    if (valid && converted) {
+        set(Status, text(kChecking));
+        UpdateWindow(window);
+    }
     if (valid && converted && !installLanguages()) {
         refreshLanguages(false);
         EnableWindow(item(Dispatch), FALSE);
         EnableWindow(item(Start), FALSE);
-        set(Status, text(kNoLanguage));
+        set(Status, text(kPackError));
         return;
     }
     refreshLanguages(valid);

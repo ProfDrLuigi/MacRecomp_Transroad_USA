@@ -39,7 +39,7 @@ Both launchers support English, German, French, Spanish, Polish, Russian and Cze
 
 In the prepared game, choose **System** under **Game language** to follow the host language or select one of the seven languages. The launcher remembers the choice. The game loads the selected text and fonts before the main menu opens. English and German have voice recordings. The other five languages use English audio.
 
-The launchers include [work.zip](work.zip) with all seven language files. On first launch they extract the files and verify each one by SHA-256. Later launches reuse the local copies and replace missing or damaged files. The prepared game works offline even if the source folder has only one language.
+On first use of the prepared game, both launchers download [work.zip](work.zip) directly from GitHub. This requires an internet connection. The launcher checks the archive's size and SHA-256 digest before extracting the seven language files into your profile. Later launches use the verified local files offline. If a language file is missing or damaged, the launcher downloads the archive again to repair it.
 
 - **macOS** stores the packs under `~/Library/Application Support/PCNative/TransRoad USA/Current/users/wintomac/AppData/Local/TransRoad/Localization`.
 - **Windows** stores them under `%LOCALAPPDATA%/TransRoad USA Wrapper/Localization`. When running directly from Steam, the launcher displays the installed language. Steam controls that setting.
@@ -95,4 +95,4 @@ A truck taking three loads from San Francisco to Los Angeles can fill both retur
 
 ## Credits
 
-This independent project uses PCNative, wintomac and the libraries listed in the Mac app's `Contents/Resources/Licenses`. TransRoad USA and its artwork belong to their respective rights holders. The [MIT license](LICENSE) covers the project code. The archives contain the launchers and the seven language packs. The game installation and saves stay with the player.
+This independent project uses PCNative, wintomac and the libraries listed in the Mac app's `Contents/Resources/Licenses`. TransRoad USA and its artwork belong to their respective rights holders. The [MIT license](LICENSE) covers the project code. The release archives contain the launchers and their support files. The language packs are downloaded separately from GitHub. The game installation and saves stay with the player.
