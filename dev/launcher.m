@@ -42,16 +42,39 @@ static NSString *preferredSize(NSArray<NSString *> *modes, NSString *saved) {
 }
 #endif
 
-static NSString *localized(NSString *de, NSString *en) {
-    return [NSLocale.preferredLanguages.firstObject hasPrefix:@"de"] ? de : en;
+static NSUInteger hostLanguage(void) {
+    NSString *host = NSLocale.preferredLanguages.firstObject ?: @"en";
+    NSString *code = [NSLocale componentsFromLocaleIdentifier:host][NSLocaleLanguageCode];
+    NSArray<NSString *> *locales = @[
+#define LANGUAGE(id, locale, title) @#locale,
+#include "languages.inc"
+#undef LANGUAGE
+    ];
+    NSUInteger index = [locales indexOfObject:code ?: @"en"];
+    return index == NSNotFound ? 0 : index;
+}
+
+#define MESSAGE(key, en, de, fr, es, pl, ru, cs) \
+    static NSString *const k##key[] = { @en, @de, @fr, @es, @pl, @ru, @cs };
+#include "port/launcher_text.inc"
+#undef MESSAGE
+
+static NSString *localized(NSString *const *row) {
+    static NSUInteger index;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ index = hostLanguage(); });
+    return row[index];
 }
 
 static NSString *languageTitle(NSString *name) {
-    return [name isEqualToString:@"Deutsch"] ? localized(@"Deutsch", @"German") : name;
+    return [name isEqualToString:@"Deutsch"] && hostLanguage() == 0 ? @"German" : name;
 }
 
-static NSDictionary<NSString *, NSString *> *languages(NSURL *game) {
-    NSURL *directory = [game URLByAppendingPathComponent:@"TransRoadUSA_Data/Localization"];
+#if TRANSROAD_PACKS
+#import "port/pack.h"
+#endif
+
+static NSDictionary<NSString *, NSString *> *languages(NSURL *directory) {
     NSMutableDictionary *result = [NSMutableDictionary dictionary];
 #define LANGUAGE(id, locale, title) \
     if ([NSFileManager.defaultManager fileExistsAtPath: \
@@ -62,14 +85,13 @@ static NSDictionary<NSString *, NSString *> *languages(NSURL *game) {
 }
 
 static NSString *preferredLanguage(NSDictionary *available) {
-    NSString *host = NSLocale.preferredLanguages.firstObject ?: @"en";
-    NSString *code = [NSLocale componentsFromLocaleIdentifier:host][NSLocaleLanguageCode] ?: @"en";
-    if ([code isEqualToString:@"zh"] && ([host containsString:@"Hant"] || [host hasSuffix:@"-TW"] ||
-        [host hasSuffix:@"-HK"])) code = @"zh_Hant";
-#define LANGUAGE(id, locale, title) \
-    if ([code isEqualToString:@#locale] && available[@#id]) return @#id;
+    NSString *const ids[] = {
+#define LANGUAGE(id, locale, title) @#id,
 #include "languages.inc"
 #undef LANGUAGE
+    };
+    NSString *idForHost = ids[hostLanguage()];
+    if (available[idForHost]) return idForHost;
     if (available[@"english"]) return @"english";
     if (available[@"german"]) return @"german";
     return [available.allKeys sortedArrayUsingSelector:@selector(compare:)].firstObject;
@@ -108,9 +130,8 @@ static NSURL *selectSource(void) {
     [NSApplication.sharedApplication setActivationPolicy:NSApplicationActivationPolicyRegular];
     [NSApp activate];
     NSOpenPanel *panel = NSOpenPanel.openPanel;
-    panel.title = localized(@"Spieldaten importieren", @"Import game data");
-    panel.message = localized(@"Wähle deine vorbereitete TransRoad USA.app oder deren GameData-Ordner.",
-                              @"Choose your prepared TransRoad USA.app or its GameData folder.");
+    panel.title = localized(kImport);
+    panel.message = localized(kSelectApp);
     panel.canChooseDirectories = YES;
     panel.canChooseFiles = YES;
     panel.allowsMultipleSelection = NO;
@@ -174,17 +195,17 @@ static NSURL *selectSource(void) {
     NSBundle *bundle = NSBundle.mainBundle;
     NSString *version = [bundle objectForInfoDictionaryKey:@"PCNativeGameVersion"];
     NSString *appVersion = [bundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
-    label(sidebar,NSMakeRect(22,42,180,18),[localized(@"Spielversion ",@"Game version ") stringByAppendingString:version],11,muted);
-    label(sidebar,NSMakeRect(22,20,180,18),[localized(@"App-Version ",@"App version ") stringByAppendingString:appVersion],11,muted);
+    label(sidebar,NSMakeRect(22,42,180,18),[NSString stringWithFormat:@"%@ %@",localized(kGameVersion),version],11,muted);
+    label(sidebar,NSMakeRect(22,20,180,18),[NSString stringWithFormat:@"%@ %@",localized(kAppVersion),appVersion],11,muted);
 
-    label(root,NSMakeRect(238,354,604,39),localized(@"Spiel",@"Game"),27,NSColor.whiteColor);
+    label(root,NSMakeRect(238,354,604,39),localized(kGame),27,NSColor.whiteColor);
     NSView *card = panel(root,NSMakeRect(238,175,604,161),[NSColor colorWithSRGBRed:0.09 green:0.13 blue:0.19 alpha:1],12);
     card.layer.borderColor = [NSColor colorWithWhite:1 alpha:0.11].CGColor;
     card.layer.borderWidth = 1;
-    label(card,NSMakeRect(20,113,264,22),localized(@"Anzeige",@"Display"),14,NSColor.whiteColor);
-    label(card,NSMakeRect(20,65,264,22),localized(@"Auflösung",@"Resolution"),14,NSColor.whiteColor);
+    label(card,NSMakeRect(20,113,264,22),localized(kDisplay),14,NSColor.whiteColor);
+    label(card,NSMakeRect(20,65,264,22),localized(kResolution),14,NSColor.whiteColor);
     self.presentation = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(313,106,269,32) pullsDown:NO];
-    [self.presentation addItemsWithTitles:@[localized(@"Fenster",@"Window"),localized(@"Vollbild",@"Fullscreen")]];
+    [self.presentation addItemsWithTitles:@[localized(kWindow),localized(kFullscreen)]];
     [self.presentation selectItemAtIndex:[settings[@"Fullscreen"] boolValue] ? 1 : 0];
     [card addSubview:self.presentation];
 #if PCNATIVE_CONVERTED
@@ -198,42 +219,44 @@ static NSURL *selectSource(void) {
 #else
     label(card,NSMakeRect(315,65,264,22),@"1920 × 1080",14,NSColor.whiteColor);
 #endif
-    label(card,NSMakeRect(20,18,264,22),localized(@"Spielsprache",@"Game language"),14,NSColor.whiteColor);
+    label(card,NSMakeRect(20,18,264,22),localized(kLanguage),14,NSColor.whiteColor);
     self.language = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(313,10,269,32) pullsDown:NO];
     NSString *automatic = preferredLanguage(self.languages);
     NSString *name = self.languages[automatic];
-    [self.language addItemWithTitle:[NSString stringWithFormat:localized(@"System (%@)",@"System (%@)"),name]];
+    [self.language addItemWithTitle:[NSString stringWithFormat:@"%@ (%@)",localized(kSystem),name]];
     self.language.lastItem.representedObject = @"auto";
-    for (NSString *key in [self.languages.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
-        [self.language addItemWithTitle:self.languages[key]];
-        self.language.lastItem.representedObject = key;
-    }
+    self.language.autoenablesItems = NO;
+#define LANGUAGE(id, locale, title) \
+    [self.language addItemWithTitle:languageTitle(@title)]; \
+    self.language.lastItem.representedObject = @#id; \
+    self.language.lastItem.enabled = self.languages[@#id] != nil;
+#include "languages.inc"
+#undef LANGUAGE
     NSInteger index = [self.language indexOfItemWithRepresentedObject:settings[@"Language"] ?: @"auto"];
-    [self.language selectItemAtIndex:MAX(0,index)];
+    [self.language selectItemAtIndex:index > 0 && [self.language itemAtIndex:index].enabled ? index : 0];
     [card addSubview:self.language];
-    self.hud = [NSButton checkboxWithTitle:localized(@"Metal-HUD einblenden",@"Show Metal HUD") target:nil action:nil];
+    self.hud = [NSButton checkboxWithTitle:localized(kHud) target:nil action:nil];
     self.hud.frame = NSMakeRect(242,146,570,24);
     self.hud.state = [settings[@"HUD"] boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
     [root addSubview:self.hud];
 #if PCNATIVE_CONVERTED
-    self.dispatcher = [NSButton checkboxWithTitle:localized(@"Automatischer Disponent",@"Automatic dispatcher") target:nil action:nil];
+    self.dispatcher = [NSButton checkboxWithTitle:localized(kDispatcher) target:nil action:nil];
     self.dispatcher.frame = NSMakeRect(242,115,594,26);
     self.dispatcher.state = [settings[@"Dispatcher"] boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
     [root addSubview:self.dispatcher];
-    label(root,NSMakeRect(262,89,575,23),localized(@"Bucht rentable Rückfrachten für Fahrpläne mit einem Auftrag.",
-        @"Books profitable return loads for single-contract schedules."),13,muted);
+    label(root,NSMakeRect(262,89,575,23),localized(kReturnLoads),13,muted);
 #else
-    label(root,NSMakeRect(242,125,595,22),localized(@"Offline · Spielstände auf diesem Mac",@"Offline · Saved games on this Mac"),13,muted);
+    label(root,NSMakeRect(242,125,595,22),localized(kOffline),13,muted);
 #endif
     panel(root,NSMakeRect(238,77,604,1),[NSColor colorWithWhite:1 alpha:0.10],0);
-    NSButton *files = [NSButton buttonWithTitle:localized(@"Spielstände öffnen",@"Open saves") target:self action:@selector(openFiles:)];
-    files.frame = NSMakeRect(238,21,191,38);
+    NSButton *files = [NSButton buttonWithTitle:localized(kSaves) target:self action:@selector(openFiles:)];
+    files.frame = NSMakeRect(238,21,244,38);
     [root addSubview:files];
-    NSButton *quit = [NSButton buttonWithTitle:localized(@"Beenden",@"Quit") target:self action:@selector(quit:)];
+    NSButton *quit = [NSButton buttonWithTitle:localized(kQuit) target:self action:@selector(quit:)];
     quit.frame = NSMakeRect(581,21,119,38);
     quit.keyEquivalent = @"\033";
     [root addSubview:quit];
-    NSButton *play = [NSButton buttonWithTitle:localized(@"Starten",@"Play") target:self action:@selector(start:)];
+    NSButton *play = [NSButton buttonWithTitle:localized(kPlay) target:self action:@selector(start:)];
     play.bezelColor = [NSColor colorWithSRGBRed:0.13 green:0.38 blue:0.66 alpha:1];
     play.frame = NSMakeRect(712,21,130,38);
     play.keyEquivalent = @"\r";
@@ -273,7 +296,7 @@ int main(int argc, char **argv) {
         for (NSUInteger i = 1; i < args.count; ++i) {
             NSString *arg = args[i];
             if (![arg isEqualToString:@"--import"] && ![arg isEqualToString:@"--state"]) continue;
-            if (++i >= args.count || [args[i] hasPrefix:@"--"]) return fail(@"Missing path", NO);
+            if (++i >= args.count || [args[i] hasPrefix:@"--"]) return fail(localized(kMissing), NO);
             NSURL *url = [NSURL fileURLWithPath:args[i]];
             if ([arg isEqualToString:@"--import"]) source = url;
             else state = url;
@@ -284,15 +307,13 @@ int main(int argc, char **argv) {
             return fail(error.localizedDescription,interactive);
         int lock = open([state URLByAppendingPathComponent:@"game.lock"].fileSystemRepresentation, O_CREAT | O_RDWR,0600);
         if (lock < 0 || flock(lock,LOCK_EX | LOCK_NB))
-            return fail(localized(@"Das Spiel läuft bereits.",@"The game is already running."),interactive);
+            return fail(localized(kRunning),interactive);
         if (interactive && !source && prepareGame(state,nil,NO)) {
             source = selectSource();
             if (!source) return 0;
         }
         NSString *failure = prepareGame(state,source,importOnly);
-        if (failure) return fail([NSString stringWithFormat:localized(
-            @"Die vorbereiteten Spieldaten fehlen oder sind ungültig. %@",
-            @"The prepared game data is missing or invalid. %@"),failure],interactive);
+        if (failure) return fail([NSString stringWithFormat:@"%@ %@",localized(kInvalid),failure],interactive);
         if (importOnly) return 0;
         NSURL *config = [state URLByAppendingPathComponent:@"Launcher.plist"];
         NSMutableDictionary *settings = [NSMutableDictionary dictionaryWithContentsOfURL:config] ?: [NSMutableDictionary dictionary];
@@ -305,8 +326,14 @@ int main(int argc, char **argv) {
         [settings removeObjectForKey:@"Resolution"];
 #endif
         NSURL *game = [state URLByAppendingPathComponent:@"GameData" isDirectory:YES];
-        NSDictionary *available = languages(game);
-        if (!available.count) return fail(localized(@"Keine Sprachdateien gefunden.",@"No language files found."),interactive);
+#if TRANSROAD_PACKS
+        NSURL *directory = installLanguages(state);
+        if (!directory) return fail(localized(kNoLanguage),interactive);
+#else
+        NSURL *directory = [game URLByAppendingPathComponent:@"TransRoadUSA_Data/Localization"];
+#endif
+        NSDictionary *available = languages(directory);
+        if (!available.count) return fail(localized(kNoLanguage),interactive);
         if (interactive) {
             Launcher *launcher = [Launcher new];
             launcher.languages = available;
@@ -334,7 +361,7 @@ int main(int argc, char **argv) {
         NSURL *image = [game URLByAppendingPathComponent:@"TransRoadUSA.exe"];
         NSURL *renderer = [bundle.privateFrameworksURL URLByAppendingPathComponent:@"PCNativeDXMT.dylib"];
         if (![fm fileExistsAtPath:image.path] || ![fm isExecutableFileAtPath:host.path] || ![fm fileExistsAtPath:renderer.path])
-            return fail(localized(@"Spieldateien fehlen.",@"Game files are missing."),interactive);
+            return fail(localized(kMissing),interactive);
         for (NSString *key in env) {
             if ([key hasPrefix:@"WINTOMAC_"] || [key hasPrefix:@"DXMT_"] || [key hasPrefix:@"Steam"] ||
                 [key hasPrefix:@"STEAM_"] || [key hasPrefix:@"DYLD_"] || [key hasPrefix:@"MONO_"]) unsetenv(key.UTF8String);
@@ -343,6 +370,9 @@ int main(int argc, char **argv) {
         if (!language || !available[language]) language = preferredLanguage(available);
         NSMutableDictionary *options = [@{
             @"TRANSROAD_LANGUAGE":language,
+#if TRANSROAD_PACKS
+            @"TRANSROAD_LOCALIZATION_DIR":@"C:/users/wintomac/AppData/Local/TransRoad/Localization",
+#endif
             @"WINTOMAC_ROOT":game.path, @"WINTOMAC_DLLPATH":game.path,
 #if PCNATIVE_CONVERTED
             @"WINTOMAC_PROFILE_TEMP":@"1",

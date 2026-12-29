@@ -1,16 +1,8 @@
-// The file stem is the game's language ID. The locale is used for automatic selection.
+// Language ID, host language code and native name. Keep the same order as launcher_text.inc.
 LANGUAGE(english, en, "English")
 LANGUAGE(german, de, "Deutsch")
 LANGUAGE(french, fr, "Français")
 LANGUAGE(spanish, es, "Español")
-LANGUAGE(italian, it, "Italiano")
-LANGUAGE(dutch, nl, "Nederlands")
-LANGUAGE(czech, cs, "Čeština")
-LANGUAGE(hungarian, hu, "Magyar")
-LANGUAGE(japanese, ja, "日本語")
 LANGUAGE(polish, pl, "Polski")
 LANGUAGE(russian, ru, "Русский")
-LANGUAGE(brazilian, pt, "Português")
-LANGUAGE(schinese, zh, "简体中文")
-LANGUAGE(tchinese, zh_Hant, "繁體中文")
-LANGUAGE(turkish, tr, "Türkçe")
+LANGUAGE(czech, cs, "Čeština")

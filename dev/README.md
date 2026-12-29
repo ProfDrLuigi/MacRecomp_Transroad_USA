@@ -2,7 +2,7 @@
 
 The target is TransRoad USA 1.2.1, Steam app 494670, build 2512424. Wrapper version 1.0.0 targets ARM64 on macOS 26.6 and x64 on Windows.
 
-[inputs.json](inputs.json) pins both supported profiles and the supplied cover. The [port](port/) directory contains the source for the local game conversion. The host build and conversion require the matching PCNative checkout and private build inputs. The wrapper build starts from a locally prepared, signed TransRoad USA app. A raw Steam install alone cannot produce that app with these scripts.
+[inputs.json](inputs.json) pins both supported profiles and the supplied cover. The [port](port/) directory contains the source for the local game conversion. The host build and conversion require the matching PCNative checkout and private build inputs. The wrapper build starts from a locally prepared, signed TransRoad USA app. Use a matching build with the startup and language path hooks in [ConvertedFleet.cs](port/ConvertedFleet.cs). A raw Steam install alone cannot produce that app with these scripts.
 
 ## macOS wrapper
 
@@ -27,7 +27,7 @@ The native Win32 launcher uses GDI+ and BCrypt. Build with MinGW-w64 and Python 
 python3 -B dev/build_windows.py "$OUT/Windows"
 ```
 
-On Windows with w64devkit on PATH, use `python dev/build_windows.py --prefix "" build`. The launcher can run from a separate directory or next to its verified game. `--game` overrides detection. `--verify` returns 0 for accepted data and 2 for an invalid folder. The interactive launcher reads the display and dispatcher settings from its INI file.
+On Windows with w64devkit on PATH, use `python dev/build_windows.py --prefix "" build`. The launcher can run from a separate directory or next to its verified game. `--game` overrides detection. `--verify` returns 0 for accepted data and 2 for an invalid folder. The interactive launcher reads the display, game language and dispatcher settings from its INI file.
 
 ## Prepare a private Windows game folder
 
@@ -42,9 +42,11 @@ The script verifies the local files, excludes the three Mac renderer DLLs and pa
 
 ## Language selection
 
-The launcher reads the host UI language and falls back to English. The list of game languages comes from the files under `TransRoadUSA_Data/Localization`. [languages.inc](languages.inc) maps the game IDs to OS locales. The Mac import and the Windows preparation script retain additional recognized local bundles alongside the required game files.
+[work.zip](../work.zip) contains the seven original `.loca` files in `Localization/`. The build verifies each entry against [inputs.json](inputs.json) and generates a table of byte offsets for the stored ZIP entries. [pack.py](pack.py) checks that the bytes at each offset match the extracted bundle. The Mac app includes the archive in its resources. The Windows launcher embeds it as a resource in the executable.
 
-The prepared player's startup hook reads `TRANSROAD_LANGUAGE` and checks that the requested bundle exists before invoking the game's language loader. The launcher stores `auto` or the explicit language ID in its own preferences. The Steam player uses its original language settings.
+The launchers use [languages.inc](languages.inc) for the game IDs and OS locales. [launcher_text.inc](port/launcher_text.inc) provides the UI strings in the same order. The first launch installs the seven bundles in the local profile. Each later launch verifies the cached files and replaces any damaged or missing file from the embedded archive.
+
+The launcher passes `TRANSROAD_LANGUAGE` and `TRANSROAD_LOCALIZATION_DIR` to the prepared game. The startup hook selects the bundle before the first localization load. The same directory serves later in-game language changes. The Windows launcher accepts `--play --language french` for a single launch with the prepared game. The standalone Steam player uses its installed language.
 
 ## Release files
 

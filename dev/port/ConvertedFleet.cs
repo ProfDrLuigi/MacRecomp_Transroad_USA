@@ -608,8 +608,29 @@ dateIL.Emit(OpCodes.Callvirt, (MethodReference)dateSetter.Operand);
 dateIL.Emit(OpCodes.Ret);
 dateSetter.Operand = setDate;
 
-// Resolve the launcher preference at languageStart, before the menus are built.
-// The in-game options dialog still handles subsequent changes itself.
+// The offline Steam path skips the language switches in InitGameStart.Start.
+// Select the bundle before Localization.Awake loads the initial text and fonts.
+var localization = module.GetType("Deck13HH.Localization.Localization");
+var awake = localization.Methods.Single(m => m.Name == "Awake" && !m.HasParameters);
+var init = awake.Body.Instructions.Single(i => i.Operand is MethodReference mr &&
+    mr.DeclaringType == localization && mr.Name == "Init");
+var defaultLanguage = localization.Fields.Single(f => f.Name == "defaultLanguage" && f.FieldType.FullName == "System.String");
+var initIL = awake.Body.GetILProcessor();
+foreach (var op in new[] {
+    initIL.Create(OpCodes.Ldarg_0), initIL.Create(OpCodes.Ldarg_0),
+    initIL.Create(OpCodes.Ldfld, defaultLanguage), initIL.Create(OpCodes.Call, UiMethod("StartupLanguage")),
+    initIL.Create(OpCodes.Stfld, defaultLanguage)
+}) initIL.InsertBefore(init, op);
+
+// Use the verified profile bundle for startup and for later in-game language changes.
+var loadBundle = localization.Methods.Single(m => m.Name == "LoadLocaFromAssetBundle" && m.Parameters.Count == 1);
+var setPath = loadBundle.Body.Instructions.Single(i => i.OpCode == OpCodes.Stfld &&
+    i.Operand is FieldReference field && field.Name == "assetBundleFolder");
+var bundleIL = loadBundle.Body.GetILProcessor();
+bundleIL.InsertBefore(setPath, bundleIL.Create(OpCodes.Ldarg_1));
+bundleIL.InsertBefore(setPath, bundleIL.Create(OpCodes.Call, UiMethod("LanguagePath")));
+
+// The game may apply a saved or Steam language again later in startup.
 var languageStart = module.GetType("Cargo.InitGameStart").NestedTypes
     .Single(t => t.Name.StartsWith("<Start>")).Methods.Single(m => m.Name == "MoveNext");
 var loadLanguage = languageStart.Body.Instructions.Where(i => i.Operand is MethodReference mr &&

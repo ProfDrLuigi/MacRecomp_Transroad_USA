@@ -63,35 +63,14 @@ static NSString *checkFiles(NSURL *source, NSURL *stage, NSDictionary *files) {
     return nil;
 }
 
-static NSString *copyLanguages(NSURL *source, NSURL *stage, NSDictionary *files) {
-    NSFileManager *fm = NSFileManager.defaultManager;
-    for (NSString *name in @[
-#define LANGUAGE(id, locale, title) @#id ".loca",
-#include "languages.inc"
-#undef LANGUAGE
-    ]) {
-        NSString *relative = [@"TransRoadUSA_Data/Localization" stringByAppendingPathComponent:name];
-        if (files[relative]) continue;
-        NSURL *input = [source URLByAppendingPathComponent:relative];
-        if (![fm fileExistsAtPath:input.path]) continue;
-        if (!regularInput(source, relative)) return relative;
-        NSFileHandle *handle = [NSFileHandle fileHandleForReadingFromURL:input error:nil];
-        NSData *header = [handle readDataUpToLength:8 error:nil];
-        [handle closeFile];
-        if (![header isEqualToData:[NSData dataWithBytes:"UnityFS" length:8]]) return relative;
-        if (![fm copyItemAtURL:input toURL:[stage URLByAppendingPathComponent:relative] error:nil])
-            return relative;
-    }
-    return nil;
-}
-
 NSString *prepareGame(NSURL *state, NSURL *selection, BOOL verify) {
     NSFileManager *fm = NSFileManager.defaultManager;
     NSURL *game = [state URLByAppendingPathComponent:@"GameData" isDirectory:YES];
     NSURL *manifest = [NSBundle.mainBundle URLForResource:@"inputs" withExtension:@"json"];
     NSData *data = [NSData dataWithContentsOfURL:manifest];
-    NSDictionary *files = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil][@"files"][@"converted"] : nil;
-    if (!files.count) return @"Missing import manifest";
+    NSDictionary *profile = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+    NSDictionary *files = profile[@"files"][@"converted"];
+    if (!files.count) return @"inputs.json";
     NSString *revision = fileHash(manifest);
     NSURL *receipt = [game URLByAppendingPathComponent:marker];
     NSString *previous = [NSString stringWithContentsOfURL:receipt encoding:NSUTF8StringEncoding error:nil];
@@ -110,7 +89,6 @@ NSString *prepareGame(NSURL *state, NSURL *selection, BOOL verify) {
     if (![fm createDirectoryAtURL:stage withIntermediateDirectories:NO attributes:nil error:nil])
         return @"Could not open staging folder";
     NSString *failure = checkFiles(source, stage, files);
-    if (!failure) failure = copyLanguages(source, stage, files);
     if (!failure && ![revision writeToURL:[stage URLByAppendingPathComponent:marker] atomically:YES
                                 encoding:NSUTF8StringEncoding error:nil]) failure = @"Import receipt";
     if (!failure) {

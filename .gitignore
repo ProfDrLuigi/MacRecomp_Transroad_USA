@@ -1,5 +1,6 @@
 *.app/
 *.zip
+!/work.zip
 *.7z
 *.dylib
 *.dll

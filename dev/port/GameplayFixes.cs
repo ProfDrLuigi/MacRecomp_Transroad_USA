@@ -9,14 +9,26 @@ using UnityEngine.UI;
 public static class GameplayFixes
 {
 #if PCNATIVE_CONVERTED
+    private static string LanguageDirectory()
+    {
+        string folder = Environment.GetEnvironmentVariable("TRANSROAD_LOCALIZATION_DIR");
+        return string.IsNullOrEmpty(folder) ? System.IO.Path.Combine(Application.dataPath, "Localization") : folder;
+    }
+
+    public static string LanguagePath(string original, string language)
+    {
+        if (string.IsNullOrEmpty(language) || language != System.IO.Path.GetFileName(language)) return original;
+        string path = System.IO.Path.Combine(LanguageDirectory(), language + ".loca");
+        return System.IO.File.Exists(path) ? path : original;
+    }
+
     public static string StartupLanguage(string saved)
     {
         string selected = Environment.GetEnvironmentVariable("TRANSROAD_LANGUAGE");
         if (string.IsNullOrEmpty(selected)) return saved;
-        string folder = System.IO.Path.Combine(Application.dataPath, "Localization");
         if (selected == System.IO.Path.GetFileName(selected) &&
-            System.IO.File.Exists(System.IO.Path.Combine(folder, selected + ".loca"))) return selected;
-        if (System.IO.File.Exists(System.IO.Path.Combine(folder, "english.loca"))) return "english";
+            System.IO.File.Exists(System.IO.Path.Combine(LanguageDirectory(), selected + ".loca"))) return selected;
+        if (System.IO.File.Exists(System.IO.Path.Combine(LanguageDirectory(), "english.loca"))) return "english";
         return saved;
     }
 

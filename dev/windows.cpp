@@ -18,7 +18,7 @@ static constexpr int Browse=101, Start=102, Resolution=103, Full=104, Dispatch=1
 static constexpr int Directory=107, Status=108, LanguageBox=109;
 static constexpr int Width=760, Height=452;
 static constexpr int CoverResource=10;
-static bool german;
+static size_t localeIndex;
 static HWND window;
 static fs::path ini, folder, documents;
 static std::unique_ptr<Gdiplus::Image> cover;
@@ -26,7 +26,11 @@ static IStream *stream;
 static HFONT font, heading;
 static HBRUSH background;
 static bool converted;
-static const wchar_t *text(const wchar_t *de, const wchar_t *en) { return german ? de : en; }
+#define MESSAGE(key, en, de, fr, es, pl, ru, cs) \
+    static constexpr const wchar_t *k##key[] = { L##en, L##de, L##fr, L##es, L##pl, L##ru, L##cs };
+#include "launcher_text.inc"
+#undef MESSAGE
+static const wchar_t *text(const wchar_t *const *row) { return row[localeIndex]; }
 static HWND item(int id) { return GetDlgItem(window, id); }
 static void set(int id, const wstring &value) { SetWindowTextW(item(id), value.c_str()); }
 static bool checked(int id) { return SendMessageW(item(id), BM_GETCHECK, 0, 0) == BST_CHECKED; }
@@ -92,9 +96,9 @@ static bool identify() {
     converted = fileMatches(image, convertedImage);
     return converted || fileMatches(image, steamImage);
 }
+static wstring verifyLanguages();
 static wstring verify() {
-    if (!identify()) return text(L"TransRoadUSA.exe fehlt oder hat eine andere Version.",
-                                 L"TransRoadUSA.exe is missing or has a different version.");
+    if (!identify()) return text(kWrongVersion);
     for (const auto &file : (converted ? convertedFiles : steamFiles)) {
         if (fileMatches(folder / file.name, file.hash)) continue;
         if (converted && wstring(file.name) == L"TransRoadUSA_Data/Managed/ES2.dll" &&
@@ -104,11 +108,10 @@ static wstring verify() {
     if (converted) {
         for (auto name : {L"dxgi.dll", L"d3d11.dll", L"winemetal.dll"}) {
             if (GetFileAttributesW((folder / name).c_str()) != INVALID_FILE_ATTRIBUTES)
-                return text(L"Bitte einen Windows-Ordner ohne Mac-Renderer wählen.",
-                            L"Select a Windows folder without the Mac renderer.");
+                return text(kWrongRenderer);
         }
     }
-    return {};
+    return verifyLanguages();
 }
 struct Language {
     const wchar_t *id, *locale, *title;
@@ -121,10 +124,61 @@ static const Language catalog[] = {
 #undef LANGUAGE
 #undef WIDE_LITERAL
 
+static fs::path languageDirectory() {
+    return converted ? ini.parent_path() / L"Localization" : folder / L"TransRoadUSA_Data/Localization";
+}
+
+static bool installLanguages() {
+    const auto directory = languageDirectory();
+    std::error_code error;
+    fs::create_directories(directory, error);
+    if (error) return false;
+    auto resource = FindResourceW(nullptr, MAKEINTRESOURCEW(11), RT_RCDATA);
+    if (!resource) return false;
+    const auto size = SizeofResource(nullptr, resource);
+    const auto bytes = static_cast<const char *>(LockResource(LoadResource(nullptr, resource)));
+    if (!bytes) return false;
+    const struct { const wchar_t *name; DWORD offset, count; const char *hash; } packs[] = {
+#define PACK(name, offset, length, sha) { L##name, offset, length, sha },
+#include "packs.inc"
+#undef PACK
+    };
+    for (const auto &pack : packs) {
+        const auto target = directory / pack.name;
+        if (fileMatches(target, pack.hash)) continue;
+        if (pack.offset > size || pack.count > size - pack.offset) return false;
+        auto temp = target;
+        temp += L"." + std::to_wstring(GetCurrentProcessId()) + L".tmp";
+        HANDLE output = CreateFileW(temp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (output == INVALID_HANDLE_VALUE) return false;
+        DWORD written = 0;
+        bool good = WriteFile(output, bytes + pack.offset, pack.count, &written, nullptr) && written == pack.count;
+        CloseHandle(output);
+        if (!good || !fileMatches(temp, pack.hash) ||
+            !MoveFileExW(temp.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+            DeleteFileW(temp.c_str());
+            return false;
+        }
+    }
+    return true;
+}
+
+static wstring verifyLanguages() {
+    if (converted) return installLanguages() ? L"" : text(kNoLanguage);
+    bool found = false;
+    for (const auto &entry : languageFiles) {
+        auto path = folder / L"TransRoadUSA_Data/Localization" / entry.name;
+        if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) continue;
+        if (!fileMatches(path, entry.hash)) return path.filename().wstring();
+        found = true;
+    }
+    return found ? L"" : text(kNoLanguage);
+}
+
 static std::vector<const Language *> installedLanguages() {
     std::vector<const Language *> result;
     for (const auto &language : catalog) {
-        auto path = folder / L"TransRoadUSA_Data/Localization" / (wstring(language.id) + L".loca");
+        auto path = languageDirectory() / (wstring(language.id) + L".loca");
         DWORD attributes = GetFileAttributesW(path.c_str());
         if (attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY))
             result.push_back(&language);
@@ -137,27 +191,25 @@ static wstring hostLanguage() {
     if (!LCIDToLocaleName(MAKELCID(GetUserDefaultUILanguage(), SORT_DEFAULT), locale, LOCALE_NAME_MAX_LENGTH, 0))
         return L"en";
     wstring name(locale);
-    if (name.rfind(L"zh-Hant",0)==0 || name == L"zh-TW" || name == L"zh-HK") return L"zh_Hant";
     return name.substr(0, name.find(L'-'));
 }
 
 static const Language *chooseLanguage(const std::vector<const Language *> &available, const wstring &requested) {
     if (available.empty()) return nullptr;
-    auto host = hostLanguage();
     for (auto language : available) {
         if (requested == language->id) return language;
     }
     for (auto language : available) {
-        if (host == language->locale) return language;
+        if (language == &catalog[localeIndex]) return language;
     }
     for (auto language : available) {
-        if (wstring(language->id) == L"english") return language;
+        if (language == &catalog[0]) return language;
     }
     return available.front();
 }
 
 static const wchar_t *languageTitle(const Language *language) {
-    return wstring(language->id) == L"german" ? text(L"Deutsch", L"German") : language->title;
+    return localeIndex == 0 && wstring(language->id) == L"german" ? L"German" : language->title;
 }
 
 static void refreshLanguages(bool valid) {
@@ -167,7 +219,13 @@ static void refreshLanguages(bool valid) {
     auto available = installedLanguages();
     const auto automatic = chooseLanguage(available, L"auto");
     if (!automatic) { EnableWindow(combo, FALSE); return; }
-    const wstring system = wstring(L"System (") + languageTitle(automatic) + L")";
+    if (!converted) {
+        SendMessageW(combo, CB_ADDSTRING, 0, LPARAM(languageTitle(available.front())));
+        SendMessageW(combo, CB_SETCURSEL, 0, 0);
+        EnableWindow(combo, FALSE);
+        return;
+    }
+    const wstring system = wstring(text(kSystem)) + L" (" + languageTitle(automatic) + L")";
     SendMessageW(combo, CB_ADDSTRING, 0, LPARAM(system.c_str()));
     auto selected = read(L"Language", L"auto");
     int index = 0;
@@ -193,11 +251,18 @@ static void refresh() {
     SendMessageW(item(Directory),EM_SETSEL,0,-1);
     SendMessageW(item(Directory),EM_SETSEL,-1,-1);
     bool valid = identify();
+    if (valid && converted && !installLanguages()) {
+        refreshLanguages(false);
+        EnableWindow(item(Dispatch), FALSE);
+        EnableWindow(item(Start), FALSE);
+        set(Status, text(kNoLanguage));
+        return;
+    }
     refreshLanguages(valid);
     EnableWindow(item(Dispatch), valid && converted);
     EnableWindow(item(Start), valid);
-    set(Status, !valid ? text(L"Spielordner mit TransRoadUSA.exe auswählen.", L"Select the folder containing TransRoadUSA.exe.")
-                       : converted ? text(L"Spielordner erkannt", L"Game folder detected") : text(L"Windows-Steam-Fassung", L"Windows Steam edition"));
+    set(Status, !valid ? text(kChooseFolder)
+                       : converted ? text(kFound) : text(kSteam));
 }
 static void choose() {
     IFileDialog *dialog = nullptr;
@@ -224,7 +289,7 @@ static bool validSize(const wstring &value) {
     return x >= 3 && x <= 5 && value.size() >= x+4 && value.size() <= x+6 &&
         value.find_first_not_of(L"0123456789") == x && value.find_first_not_of(L"0123456789",x+1) == wstring::npos;
 }
-static int play(const wstring &size, bool full, bool dispatch, bool muted, const wstring &log, bool wait) {
+static int play(const wstring &size, bool full, bool dispatch, bool muted, const wstring &log, bool wait, const wstring &requested) {
     if (!validSize(size)) return 2;
     std::error_code err;
     fs::create_directories(documents, err);
@@ -233,10 +298,11 @@ static int play(const wstring &size, bool full, bool dispatch, bool muted, const
     auto x = size.find(L'x');
     wstring command = L"\"" + image.wstring() + L"\" -force-d3d11 -screen-fullscreen " + (full?L"1":L"0")
         + L" -screen-width " + size.substr(0,x) + L" -screen-height " + size.substr(x+1);
-    auto language = chooseLanguage(installedLanguages(), read(L"Language", L"auto"));
+    auto language = chooseLanguage(installedLanguages(), requested);
     if (!language) return 2;
-    SetEnvironmentVariableW(L"TRANSROAD_LANGUAGE", language->id);
     if (converted) {
+        SetEnvironmentVariableW(L"TRANSROAD_LANGUAGE", language->id);
+        SetEnvironmentVariableW(L"TRANSROAD_LOCALIZATION_DIR", languageDirectory().c_str());
         command += L" -job-worker-count 2";
         SetEnvironmentVariableW(L"WINTOMAC_DESKTOP_SIZE", size.c_str());
         SetEnvironmentVariableW(L"WINTOMAC_FORCE_WINDOWED", full ? L"0" : L"1");
@@ -256,11 +322,11 @@ static int play(const wstring &size, bool full, bool dispatch, bool muted, const
     return 0;
 }
 static void start() {
-    set(Status,text(L"Spieldateien werden geprüft …",L"Verifying game files …"));
+    set(Status,text(kChecking));
     UpdateWindow(window);
     auto error = verify();
     if (!error.empty()) {
-        set(Status,text(L"Prüfung fehlgeschlagen",L"Verification failed"));
+        set(Status,text(kFailed));
         MessageBoxW(window,error.c_str(),L"TransRoad USA",MB_ICONERROR);
         return;
     }
@@ -270,9 +336,10 @@ static void start() {
     write(L"Resolution",size);
     write(L"Fullscreen",checked(Full)?L"1":L"0");
     write(L"Dispatcher",checked(Dispatch)?L"1":L"0");
-    write(L"Language",selectedLanguage());
-    if (play(size,checked(Full),checked(Dispatch),false,L"",false)) {
-        set(Status,text(L"Spielstart fehlgeschlagen.",L"Could not launch the game."));
+    const wstring language = converted ? selectedLanguage() : L"auto";
+    if (converted) write(L"Language",language);
+    if (play(size,checked(Full),checked(Dispatch),false,L"",false,language)) {
+        set(Status,text(kLaunchError));
         return;
     }
     DestroyWindow(window);
@@ -286,30 +353,30 @@ static HWND control(const wchar_t *kind, const wchar_t *title, int id, int x, in
 static void controls() {
     auto title = control(L"STATIC",L"TransRoad USA",0,247,22,425,40);
     SendMessageW(title,WM_SETFONT,WPARAM(heading),TRUE);
-    control(L"STATIC",text(L"Spielordner",L"Game folder"),0,247,78,300,26);
+    control(L"STATIC",text(kFolder),0,247,78,300,26);
     control(L"EDIT",L"",Directory,247,107,351,26,ES_READONLY|ES_AUTOHSCROLL|WS_BORDER);
-    control(L"BUTTON",text(L"Auswählen …",L"Browse …"),Browse,612,102,124,34,WS_TABSTOP);
+    control(L"BUTTON",text(kBrowse),Browse,612,102,124,34,WS_TABSTOP);
     control(L"STATIC",L"",Status,247,141,490,28);
-    control(L"STATIC",text(L"Auflösung",L"Resolution"),0,247,185,158,28);
-    auto combo = control(L"COMBOBOX",L"",Resolution,409,179,187,190,WS_TABSTOP|CBS_DROPDOWNLIST|WS_VSCROLL);
+    control(L"STATIC",text(kResolution),0,247,185,162,28);
+    auto combo = control(L"COMBOBOX",L"",Resolution,409,179,164,190,WS_TABSTOP|CBS_DROPDOWNLIST|WS_VSCROLL);
     for (auto size : {L"1280x720",L"1400x900",L"1600x900",L"1920x1080",L"2560x1440",L"3840x2160"})
         SendMessageW(combo,CB_ADDSTRING,0,LPARAM(size));
     auto chosen = read(L"Resolution",L"1400x900");
     if (SendMessageW(combo,CB_SELECTSTRING,-1,LPARAM(chosen.c_str())) == CB_ERR)
         SendMessageW(combo,CB_SETCURSEL,3,0);
-    control(L"BUTTON",text(L"Vollbild",L"Fullscreen"),Full,612,180,120,28,BS_AUTOCHECKBOX|WS_TABSTOP);
+    control(L"BUTTON",text(kFullscreen),Full,584,180,152,28,BS_AUTOCHECKBOX|WS_TABSTOP);
     tick(Full,read(L"Fullscreen") == L"1");
-    control(L"STATIC",text(L"Spielsprache",L"Game language"),0,247,226,158,28);
+    control(L"STATIC",text(kLanguage),0,247,226,162,28);
     control(L"COMBOBOX",L"",LanguageBox,409,220,327,246,WS_TABSTOP|CBS_DROPDOWNLIST|WS_VSCROLL);
-    control(L"BUTTON",text(L"Automatischer Disponent",L"Automatic dispatcher"),Dispatch,247,279,480,26,
+    control(L"BUTTON",text(kDispatcher),Dispatch,247,279,480,26,
         BS_AUTOCHECKBOX|WS_TABSTOP);
     tick(Dispatch,read(L"Dispatcher") == L"1");
-    control(L"STATIC",text(L"Rentable Rückfrachten für Fahrpläne mit einem Auftrag.\nVerfügbar mit den vorbereiteten Spieldaten.",
-        L"Profitable return loads for single-contract schedules.\nAvailable with the prepared game files."),0,269,308,465,52);
-    control(L"BUTTON",text(L"Spielstände öffnen",L"Open saves"),Save,247,390,177,38,WS_TABSTOP);
-    control(L"BUTTON",text(L"Starten",L"Play"),Start,601,390,135,38,BS_DEFPUSHBUTTON|WS_TABSTOP);
-    control(L"STATIC",text(L"Spielversion 1.2.1",L"Game version 1.2.1"),0,22,380,206,25);
-    control(L"STATIC",text(L"App-Version 1.0.0",L"App version 1.0.0"),0,22,408,206,25);
+    const wstring explanation = wstring(text(kReturnLoads)) + L"\n" + text(kPreparedOnly);
+    control(L"STATIC",explanation.c_str(),0,269,304,465,77);
+    control(L"BUTTON",text(kSaves),Save,247,390,245,38,WS_TABSTOP);
+    control(L"BUTTON",text(kPlay),Start,601,390,135,38,BS_DEFPUSHBUTTON|WS_TABSTOP);
+    control(L"STATIC",(wstring(text(kGameVersion)) + L" 1.2.1").c_str(),0,22,380,220,25);
+    control(L"STATIC",(wstring(text(kAppVersion)) + L" 1.0.0").c_str(),0,22,408,220,25);
     refresh();
 }
 static LRESULT CALLBACK handle(HWND h, UINT msg, WPARAM w, LPARAM l) {
@@ -381,7 +448,10 @@ static int show(HINSTANCE instance) {
     return 0;
 }
 static int launch(HINSTANCE instance) {
-    german = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_GERMAN;
+    const auto host = hostLanguage();
+    for (size_t i = 0; i < std::size(catalog); ++i) {
+        if (host == catalog[i].locale) localeIndex = i;
+    }
     auto local = known(FOLDERID_LocalAppData);
     auto docs = known(FOLDERID_Documents);
     if (local.empty() || docs.empty()) return 2;
@@ -409,7 +479,7 @@ static int launch(HINSTANCE instance) {
     auto args = CommandLineToArgvW(GetCommandLineW(),&count);
     if (!args) return 2;
     bool direct=false, check=false, full=false, dispatch=false, mute=false;
-    wstring size=L"1400x900", log;
+    wstring size=L"1400x900", log, language;
     for (int i=1;i<count;++i) {
         wstring arg=args[i];
         if (arg==L"--verify") check=true;
@@ -420,13 +490,21 @@ static int launch(HINSTANCE instance) {
         else if (i+1<count && arg==L"--game") folder=args[++i];
         else if (i+1<count && arg==L"--size") size=args[++i];
         else if (i+1<count && arg==L"--log") log=args[++i];
+        else if (i+1<count && arg==L"--language") language=args[++i];
         else { LocalFree(args); return 2; }
     }
     LocalFree(args);
     if (check || direct) {
         if (!verify().empty()) return 2;
         if (check) return 0;
-        return play(size,full,dispatch,mute,log,true);
+        if (!language.empty()) {
+            if (!converted) return 2;
+            auto selection = chooseLanguage(installedLanguages(), language);
+            if (!selection || (language != L"auto" && language != selection->id)) return 2;
+        } else {
+            language = converted ? read(L"Language", L"auto") : L"auto";
+        }
+        return play(size,full,dispatch,mute,log,true,language);
     }
     return show(instance);
 }

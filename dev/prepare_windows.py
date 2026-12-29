@@ -67,22 +67,6 @@ def prepare(source, target, cecil):
             shutil.copyfile(file, dest)
             if digest(dest) != sha:
                 raise ValueError(f"Input mismatch: {name}")
-        # Include additional language bundles supplied with this local installation.
-        locales = (DEV / "languages.inc").read_text().splitlines()
-        for row in locales:
-            if not row.startswith("LANGUAGE("):
-                continue
-            name = row.split("(", 1)[1].split(",", 1)[0] + ".loca"
-            relative = Path("TransRoadUSA_Data/Localization") / name
-            file = source / relative
-            if (stage / relative).exists() or not file.exists():
-                continue
-            if file.resolve() != file or not file.is_file():
-                raise ValueError(f"Invalid language file: {name}")
-            with file.open("rb") as stream:
-                if stream.read(8) != b"UnityFS\0":
-                    raise ValueError(f"Invalid language bundle: {name}")
-            shutil.copyfile(file, stage / relative)
         fix_save(stage, cecil, work)
         stage.rename(target)
 
