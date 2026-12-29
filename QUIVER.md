@@ -1,6 +1,6 @@
 # Quiver integration
 
-The [manifest](recomplauncher.json) describes the Apple silicon wrapper. The archive contains the app and the manifest at its root. Choose the `GameData` directory from your local Unity 6000.3.19f1 conversion of TransRoad USA 1.2.1.
+The [manifest](recomplauncher.json) describes the Apple silicon wrapper. The archive contains the app and the manifest at its root. Choose the `GameData` directory from your prepared TransRoad USA 1.2.1 app.
 
 - Prepare with `--import-only --import "{input:game}" --state "{data}"`.
 - Start with `--play --state "{data}"`.

@@ -7,7 +7,7 @@ import zipfile
 
 DEV = Path(__file__).resolve().parent
 PROJECT = DEV.parent
-APP = "TransRoad USA - Unity 6.app"
+APP = "TransRoad USA.app"
 EXE = "TransRoad USA.exe"
 MAC = "TransRoad-USA-1.0.0-macos-arm64.zip"
 WIN = "TransRoad-USA-1.0.0-windows-x64.zip"
@@ -41,7 +41,7 @@ def package(mac, exe, out):
         archive.write(exe, EXE)
         for name in ("README.md", "LICENSE"):
             archive.write(PROJECT / name, name)
-        for name in ("prepare_windows.py", "WindowsFix.cs", "inputs.json", "README.md"):
+        for name in ("prepare_windows.py", "WindowsFix.cs", "inputs.json", "languages.inc", "README.md"):
             archive.write(DEV / name, "dev/" + name)
     for name in (MAC, WIN):
         path = out / name

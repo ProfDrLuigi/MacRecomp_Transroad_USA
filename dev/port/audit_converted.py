@@ -1,4 +1,4 @@
-"""Compare serialized contents of an installed game with a local Unity 6 conversion.
+"""Compare serialized contents of an installed game with a local conversion.
 
 Requires UnityPy. The output contains aggregate counts and local object identifiers,
 never texture data, script bytecode or scene payloads.

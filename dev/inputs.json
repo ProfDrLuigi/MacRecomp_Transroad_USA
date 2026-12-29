@@ -2,11 +2,10 @@
   "game": "1.2.1",
   "appid": 494670,
   "buildid": 2512424,
-  "unity": "6000.3.19f1",
   "cover": "3c4144d98c5e6c6f14d3b00d63083fed40da1feda899544324b381d3da0cdfcd",
   "windows_es2": "9c5461963349b3246be4723c50749eb449cf8fd69421c09bc8d1a86fa12d2546",
   "files": {
-    "unity6": {
+    "converted": {
       "DB/StaticBalancingValues.db": "8ae470e18c9e56a2f2300c2b7dbac4e378e4a720494b91091da52c5c6bb6073b",
       "DB/StaticBalancingValues_NoDifficulty.db": "7221fed2743b32e37c2429c262d6d5996a178b44235dade170151cc7ad5da135",
       "DB/StaticCampaignEnemyCompanyData.db": "0b6eb5b0bc412826e1476dd303b2113306a0e08dbdaa65116f06d3149c4cf6e8",
@@ -110,7 +109,7 @@
       "TransRoadUSA_Data/FieldCells.bin": "66123ba30952d69b90835d421e2c3d1ae37fbc554f8d86eed930e2ede9a9e8e0",
       "TransRoadUSA_Data/Localization/german.loca": "b960c778deae11833033cac6d4ab26b3598847b0b49aa4b8280815c960cdc083",
       "TransRoadUSA_Data/Managed/Assembly-CSharp-firstpass.dll": "844a985b351d9c7f5b57e3b43c0046fe35c4c6d4025684f2fe4cef894ad55fbd",
-      "TransRoadUSA_Data/Managed/Assembly-CSharp.dll": "e57ee33b6b44e0128b333881382c89459843b87d7e798c0e0b459ed0f4910624",
+      "TransRoadUSA_Data/Managed/Assembly-CSharp.dll": "261c258afed96cf8f6e923d1aa4e691813c2f7c4484636f4ea056ced189d9212",
       "TransRoadUSA_Data/Managed/Assembly-UnityScript.dll": "32eef3503004fc9588e05c643a09576aaac809ecf8d1139b9a65de2b87766f74",
       "TransRoadUSA_Data/Managed/Boo.Lang.dll": "483bc846df7fbe46df789face8cc93c1f2a9e36acd84434c51653851587d19c7",
       "TransRoadUSA_Data/Managed/DOTween.dll": "0753a84c1838ab05013e02f07c06c140e7174462f237d74aac794f6de2da5804",
@@ -119,7 +118,7 @@
       "TransRoadUSA_Data/Managed/DOTween50.dll": "be8c6457dc8418ab593757f5e115b440a015f4abaf12f24db8de810b38a532fe",
       "TransRoadUSA_Data/Managed/ES2.dll": "932ad5f9d09e213ebc2d4ff72700fa8295a62159049260735fec57991f4fd545",
       "TransRoadUSA_Data/Managed/EasyRoads3Dv3.dll": "119aa00bed6d9159b5e3a98c7af560c0d9f0e47e57424e4dfb1453df2d27f547",
-      "TransRoadUSA_Data/Managed/GameplayFixes.dll": "5491218c512d38e19f7a6f4c76be3ad795c0556d2c3641ecf24ad9dc99e63a65",
+      "TransRoadUSA_Data/Managed/GameplayFixes.dll": "73d951968a68dd7ae4beba141515befccd7d3c72f507e1f74d190627b4f61cc2",
       "TransRoadUSA_Data/Managed/Mono.Security.dll": "618009319dbf3ae374f9b5dc0d0522e1e1bdd172200c120a5471747b7991a584",
       "TransRoadUSA_Data/Managed/MoodkieSecurity.dll": "3a6403562a63373df40d44530ebe3a278628a04e71eaa2bd7d93617e9c8c5dda",
       "TransRoadUSA_Data/Managed/NAudio.dll": "2ce7c5661c58dcb2d347d9397aedede0e033ec408fdecde77aae5039cf8e4fa3",

@@ -1,14 +1,14 @@
 {
   "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
   "format": 1,
-  "name": "TransRoad USA - Unity 6 (macOS)",
+  "name": "TransRoad USA (macOS)",
   "repo": "ProfDrLuigi/MacRecomp_Transroad_USA",
   "inputs": [
     {
       "id": "game",
       "role": "game",
-      "label": "Prepared TransRoad USA Unity 6 GameData",
-      "help": "Choose the GameData folder from your own converted TransRoad USA 1.2.1 Unity 6000.3.19f1 build. The Steam folder alone is insufficient for this build.",
+      "label": "Prepared TransRoad USA game files",
+      "help": "Choose the GameData folder from your prepared TransRoad USA 1.2.1 app.",
       "formats": [
         {
           "type": "folder"
@@ -18,7 +18,7 @@
   ],
   "start": {
     "program": [
-      "TransRoad USA - Unity 6.app"
+      "TransRoad USA.app"
     ],
     "args": [
       "--play",
@@ -28,7 +28,7 @@
   },
   "prepare": {
     "program": [
-      "TransRoad USA - Unity 6.app"
+      "TransRoad USA.app"
     ],
     "args": [
       "--import-only",
@@ -68,6 +68,6 @@
     ]
   },
   "exit_codes": {
-    "2": "Check the converted Unity 6 files, the free space in the profile and whether a game is already running."
+    "2": "Check your game files, available space and whether the profile is in use."
   }
 }

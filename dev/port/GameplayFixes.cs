@@ -8,7 +8,18 @@ using UnityEngine.UI;
 
 public static class GameplayFixes
 {
-#if PCNATIVE_UNITY6
+#if PCNATIVE_CONVERTED
+    public static string StartupLanguage(string saved)
+    {
+        string selected = Environment.GetEnvironmentVariable("TRANSROAD_LANGUAGE");
+        if (string.IsNullOrEmpty(selected)) return saved;
+        string folder = System.IO.Path.Combine(Application.dataPath, "Localization");
+        if (selected == System.IO.Path.GetFileName(selected) &&
+            System.IO.File.Exists(System.IO.Path.Combine(folder, selected + ".loca"))) return selected;
+        if (System.IO.File.Exists(System.IO.Path.Combine(folder, "english.loca"))) return "english";
+        return saved;
+    }
+
     // The outer rows of the terrain use 32px placeholder maps. Keep the
     // coast geometry and show the unplayable area with the original map grid.
     private static void RestoreMapBorder()
@@ -48,7 +59,7 @@ public static class GameplayFixes
             material.mainTexture = grid;
             material.color = Color.white;
         }
-        Debug.Log("Unity 6: map borders " + tiles.Count + " " + shader.name);
+        Debug.Log("converted player: map borders " + tiles.Count + " " + shader.name);
     }
 
     // The original vehicle shader uses packed paint, lighting and glass masks.
@@ -95,7 +106,7 @@ public static class GameplayFixes
                 material.shader = shader;
                 material.mainTexture = decoded;
                 material.color = Color.white;
-                Debug.Log("Unity 6: decoded " + source.name);
+                Debug.Log("converted player: decoded " + source.name);
             }
             finally
             {
@@ -106,7 +117,7 @@ public static class GameplayFixes
     }
 
     // The original flight scene contains two emitters per agricultural aircraft.
-    // Unity 6 retains their transforms and spray texture, but not the old particle components.
+    // converted player retains their transforms and spray texture, but not the old particle components.
     public static void RestoreSpray()
     {
         RestoreMapBorder();
@@ -170,7 +181,7 @@ public static class GameplayFixes
             particles.Play();
             emitters++;
         }
-        Debug.Log("Unity 6: restored " + emitters + " spray emitters");
+        Debug.Log("converted player: restored " + emitters + " spray emitters");
     }
 
     // The arrival callback receives a full location, while CreateJobs accepts
@@ -318,7 +329,7 @@ public static class GameplayFixes
 
     public static void ConfigurePlayer(Action finishSave)
     {
-#if PCNATIVE_UNITY6
+#if PCNATIVE_CONVERTED
         // Keep incremental collection below the margin on a busy fleet
         // frame. Leave non-incremental players and smaller budgets alone.
         if (UnityEngine.Scripting.GarbageCollector.isIncremental &&
@@ -328,7 +339,7 @@ public static class GameplayFixes
         Application.quitting += () =>
         {
             finishSave();
-            Debug.Log("Unity 6: save writer finished, closing game");
+            Debug.Log("converted player: save writer finished, closing game");
             ExitProcess(0);
         };
     }

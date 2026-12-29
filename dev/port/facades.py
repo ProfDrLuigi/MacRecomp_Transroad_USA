@@ -35,7 +35,7 @@ def adjust_facades(data_dir):
         output.seek(OFFSET)
         atlas = bytearray(output.read(SIZE))
         if hashlib.sha256(atlas).hexdigest() != DIGEST:
-            raise ValueError("Unexpected Unity 6 city atlas")
+            raise ValueError("Unexpected converted player city atlas")
         for i in range(8, SIZE, 16):
             light, dark = RGB565.unpack_from(atlas, i)
             RGB565.pack_into(atlas, i, facade_color(light), facade_color(dark))

@@ -1,4 +1,4 @@
-"""Prepare a private Windows Unity 6 folder from the user's local conversion."""
+"""Prepare a private Windows game folder from the user's local conversion."""
 import argparse
 import hashlib
 import json
@@ -56,7 +56,7 @@ def prepare(source, target, cecil):
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         work = Path(tmp)
         stage = work / "GameData"
-        for name, sha in MANIFEST["files"]["unity6"].items():
+        for name, sha in MANIFEST["files"]["converted"].items():
             if name in {"dxgi.dll", "d3d11.dll", "winemetal.dll"}:
                 continue
             file = source / name
@@ -67,6 +67,22 @@ def prepare(source, target, cecil):
             shutil.copyfile(file, dest)
             if digest(dest) != sha:
                 raise ValueError(f"Input mismatch: {name}")
+        # Include additional language bundles supplied with this local installation.
+        locales = (DEV / "languages.inc").read_text().splitlines()
+        for row in locales:
+            if not row.startswith("LANGUAGE("):
+                continue
+            name = row.split("(", 1)[1].split(",", 1)[0] + ".loca"
+            relative = Path("TransRoadUSA_Data/Localization") / name
+            file = source / relative
+            if (stage / relative).exists() or not file.exists():
+                continue
+            if file.resolve() != file or not file.is_file():
+                raise ValueError(f"Invalid language file: {name}")
+            with file.open("rb") as stream:
+                if stream.read(8) != b"UnityFS\0":
+                    raise ValueError(f"Invalid language bundle: {name}")
+            shutil.copyfile(file, stage / relative)
         fix_save(stage, cecil, work)
         stage.rename(target)
 

@@ -10,14 +10,14 @@ using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
 // Presentation and timing for the converted player. Game events remain in Cargo.
-public static class Unity6Presentation
+public static class ConvertedPresentation
 {
     private static ThreadPriority savedPriority;
     private static bool loading;
 
     public static void BeginLoading()
     {
-        Debug.Log("Unity 6 dispatcher enabled: " + Unity6Dispatcher.Enabled);
+        Debug.Log("converted player dispatcher enabled: " + ConvertedDispatcher.Enabled);
         if (loading) return;
         loading = true;
         SceneManager.sceneLoaded -= CameraSceneLoaded;
@@ -379,7 +379,7 @@ public static class Unity6Presentation
             loading = false;
         }
         SceneManager.sceneLoaded -= CameraSceneLoaded;
-        Debug.Log("Unity 6: terrain ready " + Time.realtimeSinceStartup);
+        Debug.Log("converted player: terrain ready " + Time.realtimeSinceStartup);
         var diffuse = Shader.Find("Legacy Shaders/Diffuse");
         if (!diffuse || !diffuse.isSupported) return;
         QualitySettings.shadows = ShadowQuality.HardOnly;
@@ -941,7 +941,7 @@ public static class Unity6Presentation
                     renderer.receiveShadows = layer == 0;
                 }
             }
-            Debug.Log("Unity 6: terrain and shoreline sections " + meshes.Count);
+            Debug.Log("converted player: terrain and shoreline sections " + meshes.Count);
         }
 
         private void LateUpdate()
@@ -1538,7 +1538,7 @@ public static class Unity6Presentation
         }
         paint.ProjectShadow(trailer);
         try { paint.ReflectTrim(Camera.main); }
-        catch (Exception e) { Debug.LogWarning("Unity 6 preview reflection skipped: " + e.Message); }
+        catch (Exception e) { Debug.LogWarning("converted player preview reflection skipped: " + e.Message); }
         var menu = Object.FindObjectOfType<MenuCreateCompanyPlayer>();
         if (menu) RefreshPaint(menu);
     }

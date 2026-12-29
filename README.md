@@ -1,6 +1,6 @@
 # TransRoad USA for macOS and Windows
 
-These launchers support **TransRoad USA 1.2.1**. The wrapper version is **1.0.0**. Both editions use the player's own game files. The macOS build requires a prepared Unity 6 conversion. Windows also accepts the original Steam installation.
+These launchers support **TransRoad USA 1.2.1**. The wrapper version is **1.0.0**. Both editions use the player's own game files. The macOS app uses a prepared local game folder. The Windows launcher also supports the installed German Steam build.
 
 ## Downloads
 
@@ -13,50 +13,46 @@ These launchers support **TransRoad USA 1.2.1**. The wrapper version is **1.0.0*
 
 ## macOS
 
-1. Extract the ZIP and open **TransRoad USA - Unity 6.app**.
-2. Select your own prepared **TransRoad USA - Unity 6.app** or its `Contents/Resources/GameData` folder. This release expects the converted Unity 6000.3.19f1 data. A standard Steam installation alone cannot supply that input.
+1. Extract the ZIP and open **TransRoad USA.app**.
+2. Select your own prepared **TransRoad USA.app** or its `Contents/Resources/GameData` folder. The macOS import requires the prepared files from a local PCNative build.
 3. Allow about 4.3 GB of free space for the first import. The launcher checks 373 files against SHA-256 digests before activating the private copy.
 4. Choose a window size or fullscreen, optionally enable the Metal HUD and the automatic dispatcher, then select **Play**.
 
-The launcher keeps the import, `Launcher.plist` and game data in `~/Library/Application Support/PCNative/TransRoad USA - Unity 6`. Open **Saves** to reach the game's save folder. The app has an ad-hoc signature.
+The launcher keeps the import, `Launcher.plist` and game data in `~/Library/Application Support/PCNative/TransRoad USA/Current`. Select **Open saves** to reach the game's save folder. The app has an ad-hoc signature.
 
 [![Mac launcher with the TransRoad cover, display settings and automatic dispatcher](screenshots/launcher-macos.png)](screenshots/launcher-macos.png)
 
 ## Windows
 
 1. Extract the Windows ZIP and run **TransRoad USA.exe**. The launcher detects a supported game beside it or in the default Steam library. Use **Browse** for another location.
-2. Select the folder containing `TransRoadUSA.exe` and `TransRoadUSA_Data`. The Steam profile supports the German Windows build 2512424. Keep Steam running for the Steam edition.
-3. For the Unity 6 features, use a prepared Windows folder from your own local conversion. [Preparation instructions](dev/README.md#prepare-a-private-windows-unity-6-folder)
-4. Set the display mode and press **Play**. The launcher verifies the files and starts the Windows player. The automatic dispatcher is available with the converted Unity 6 data.
+2. Select the folder containing `TransRoadUSA.exe` and `TransRoadUSA_Data`. The Steam profile supports the German Windows build 2512424.
+3. To use the automatic dispatcher, select a prepared Windows game folder. [Preparation instructions](dev/README.md#prepare-a-private-windows-game-folder)
+4. Set the display mode and press **Play**. The launcher verifies the files and starts the Windows player. The prepared edition runs offline.
 
 The game uses `Documents/TransRoad/Savegames`. Launcher preferences live in `%LOCALAPPDATA%/TransRoad USA Wrapper/Launcher.ini`.
 
 [![Windows launcher with the TransRoad cover and window size selection](screenshots/launcher-windows.png)](screenshots/launcher-windows.png)
 
-## Unity 6 features
+## Language
+
+The launcher follows the operating system's interface language. It uses German on German systems and English as the fallback. **Game language** lists the installed language files. Choose **System** for automatic selection or select a language explicitly. The launcher remembers the choice.
+
+For the prepared game, automatic selection tries the system language, then English when installed, then an available language. The supplied German Steam build includes German game text. A different game language requires the corresponding local language file.
+
+## Features
 
 - The optional dispatcher considers profitable return loads for eligible single-contract schedules.
 - Trucks and trailers use both company paint colors. The loading-zone logic restores cargo visibility when a second truck is waiting and aligns each vehicle with the approach road.
-- The converted models retain their original skinning data for articulated trailer parts. Vehicle shadows are approximations. Lighting, cargo colors and the transparency of loading cranes still differ from the Windows Steam game.
+- Articulated trailer parts follow the vehicle through turns. Cab and trailer shadows are approximated separately.
 
 ## Screenshots
 
-| macOS · Unity 6 | Windows x64 · Unity 6 under CrossOver |
-| --- | --- |
-| [![Mac main menu at 1400 × 900](screenshots/menu-macos.jpg)](screenshots/menu-macos.jpg) | [![Windows main menu at 1400 × 900](screenshots/menu-windows.jpg)](screenshots/menu-windows.jpg) |
+[![Car carrier leaving Seattle](screenshots/seattle.jpg)](screenshots/seattle.jpg)
 
-| Car carrier leaving Seattle | Refrigerated trailer at New York airport |
-| --- | --- |
-| [![Six cars on a two-level carrier](screenshots/seattle.jpg)](screenshots/seattle.jpg) | [![Refrigerated trailer aligned under the crane](screenshots/airport.jpg)](screenshots/airport.jpg) |
-
-[Flatbed with steel coils](screenshots/flatbed.jpg) · [Livestock trailer](screenshots/livestock.jpg)
-
-## Verification
-
-The macOS wrapper reached the main menu on an M4 Max running macOS 27.3. The Windows wrapper was built and run in the CrossOver IDE bottle. It verified the Steam folder and reached the menu with the prepared Unity 6 folder. Both menu tests used 1400 × 900, muted audio and the Metal HUD. Native Windows hardware and a Steam playthrough through the new launcher remain untested.
-
-The fleet screenshots come from the earlier local Unity 6 road tests described in the [PCNative port notes](https://github.com/ProfDrLuigi/PCNative/blob/dd135e5/ports/transroad-usa/README.md).
+| New York airport | Flatbed carrying steel coils | Livestock trailer |
+| --- | --- | --- |
+| [![Refrigerated trailer at the airport](screenshots/airport.jpg)](screenshots/airport.jpg) | [![Loaded flatbed](screenshots/flatbed.jpg)](screenshots/flatbed.jpg) | [![Truck carrying cattle](screenshots/livestock.jpg)](screenshots/livestock.jpg) |
 
 ## Credits
 
-This independent project uses PCNative, wintomac and the libraries listed in the Mac app's `Contents/Resources/Licenses`. TransRoad USA and its artwork belong to their respective rights holders. The [MIT license](LICENSE) covers the project code. The release archives contain the launchers and their support files. Game data, Steam files and personal saves stay with the player.
+This independent project uses PCNative, wintomac and the libraries listed in the Mac app's `Contents/Resources/Licenses`. TransRoad USA and its artwork belong to their respective rights holders. The [MIT license](LICENSE) covers the project code. The archives contain the launchers and their support files. Game data and saved games stay with the player.

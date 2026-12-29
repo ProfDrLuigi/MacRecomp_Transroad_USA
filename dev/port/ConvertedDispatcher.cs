@@ -7,7 +7,7 @@ using UnityEngine;
 
 // Optional, event-driven backhaul booking. No persistent dispatcher state:
 // after acceptance this is an ordinary contract on the player's schedule.
-public static class Unity6Dispatcher
+public static class ConvertedDispatcher
 {
     public static readonly bool Enabled = Environment.GetEnvironmentVariable("TRANSROAD_DISPATCH") == "1";
     private static MenuSchedulerJobs editor;

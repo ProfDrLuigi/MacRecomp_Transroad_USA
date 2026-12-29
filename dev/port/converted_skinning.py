@@ -1,4 +1,4 @@
-"""Preserve Unity 2017 bone influences when staging the Unity 6 mesh streams."""
+"""Preserve Unity 2017 bone influences when staging the converted player mesh streams."""
 import math
 import struct
 
@@ -28,7 +28,7 @@ INFLUENCES = struct.Struct("<4f4I")
 
 
 def restore_weights(original, converted, name):
-    """Unity 6 consumes BlendWeight and BlendIndices as vertex channels 12 and 13."""
+    """converted player consumes BlendWeight and BlendIndices as vertex channels 12 and 13."""
     vertices = converted["m_VertexData"]
     channels = vertices["m_Channels"]
     skin = original["m_Skin"]

@@ -1,4 +1,4 @@
-"""Reconcile animation and material links in a private, staged Unity 6 payload."""
+"""Reconcile animation and material links in a private, staged converted player payload."""
 
 import argparse
 import hashlib
@@ -11,8 +11,8 @@ import UnityPy
 from UnityPy.helpers.TypeTreeHelper import write_typetree
 from UnityPy.streams import EndianBinaryWriter
 
-from audit_unity6 import FILES, POINTER, references
-from unity6_skinning import restore_skinning
+from audit_converted import FILES, POINTER, references
+from converted_skinning import restore_skinning
 
 
 AIRCRAFT_FILES = {
@@ -137,7 +137,7 @@ FALLBACKS = {
 
 
 def compatible_shader(old, current, shader):
-    # These effects receive concrete, compatible passes in unity6_shaders.py.
+    # These effects receive concrete, compatible passes in converted_shaders.py.
     # Preserve each original material's own additive, alpha or multiply mode.
     if (shader or "").startswith(("Particles/", "Deck13HH/VFX/")) or shader in (
             "Deck13HH/Geometry/PBR-RoadsDecal-Standard",

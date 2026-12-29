@@ -1,4 +1,4 @@
-"""Prepare the local terrain layers and shoreline for the Unity 6 player."""
+"""Prepare the local terrain layers and shoreline for the converted player."""
 
 import hashlib
 import math
@@ -234,7 +234,7 @@ def write_surf(stream, data_dir):
 def build_coast(data_dir):
     with (data_dir / "level23").open("rb") as source, mmap.mmap(source.fileno(), 0, access=mmap.ACCESS_READ) as data:
         if hashlib.sha256(data).hexdigest() != TERRAIN_HASH:
-            raise ValueError("Unexpected Unity 6 landscape")
+            raise ValueError("Unexpected converted player landscape")
         tiles = list(land_meshes(data))
         if len(tiles) != 60 or len({t[:2] for t in tiles}) != 60:
             raise ValueError(f"Expected 60 high-detail terrain sections, found {len(tiles)}")
@@ -242,7 +242,7 @@ def build_coast(data_dir):
                 mmap.mmap(source_masks.fileno(), 0, access=mmap.ACCESS_READ) as masks, \
                 (data_dir / "Coast.bin").open("wb") as stream:
             if hashlib.sha256(masks).hexdigest() != CONTROL_HASH:
-                raise ValueError("Unexpected Unity 6 terrain controls")
+                raise ValueError("Unexpected converted player terrain controls")
             write_surf(stream, data_dir)
             for tile in tiles:
                 ground_detail(stream, data, masks, tile)

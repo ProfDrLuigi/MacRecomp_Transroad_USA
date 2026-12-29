@@ -1,4 +1,4 @@
-"""Adapt incompatible programs in the private, staged Unity 6 player only."""
+"""Adapt incompatible programs in the private, staged player only."""
 import copy
 import gc
 import sys
@@ -98,7 +98,7 @@ def adapt(data):
     for key, name in [(7, "Legacy Shaders/Diffuse"), (66, "Hidden/BlitCopy"), (10770, "UI/Default")]:
         tree = builtin.objects[key].read_typetree()
         if tree["m_ParsedForm"]["m_Name"] != name or not tree["compressedBlob"]:
-            raise ValueError(f"Unknown Unity 6 template {name}")
+            raise ValueError(f"Unknown converted player template {name}")
         templates[name] = tree
     for filename, programs in PROGRAMS.items():
         path = data / filename
@@ -119,7 +119,7 @@ def adapt(data):
         path.write_bytes(file.save())
         del file, obj
         gc.collect()
-    print("Unity 6 program replacements:", sum(map(len, PROGRAMS.values())))
+    print("converted player program replacements:", sum(map(len, PROGRAMS.values())))
 
 
 if __name__ == "__main__":

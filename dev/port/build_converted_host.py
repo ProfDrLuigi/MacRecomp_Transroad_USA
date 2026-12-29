@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the TransRoad Unity 6 host from the pinned 6000.3.19f1 player."""
+"""Build the TransRoad converted player host from the pinned player."""
 
 import argparse
 import os
@@ -7,7 +7,7 @@ from pathlib import Path
 import runpy
 
 PORT = Path(__file__).resolve().parent
-REPO = PORT.parents[1]
+REPO = Path(os.environ["PCNATIVE_ROOT"]).resolve(strict=True)
 
 
 def fleet_runtime(overrides, replace_once):
@@ -89,7 +89,7 @@ def main():
                         required="PCNATIVE_DEPS_ROOT" not in os.environ)
     parser.add_argument("-j", type=int, default=4)
     args = parser.parse_args()
-    base = runpy.run_path(str(PORT.parent / "captain-of-industry/build_host.py"))
+    base = runpy.run_path(str(REPO / "ports/captain-of-industry/build_host.py"))
     base["link"](args.generated.resolve(strict=True), args.output.resolve(),
                  args.deps.resolve(strict=True), args.j, customize_runtime=fleet_runtime)
 

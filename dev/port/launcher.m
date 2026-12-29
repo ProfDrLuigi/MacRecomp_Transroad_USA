@@ -4,13 +4,14 @@
 #include <sys/file.h>
 #include <unistd.h>
 
-#if PCNATIVE_UNITY6
-static NSString *const gameName = @"TransRoad USA - Unity 6";
-#else
 static NSString *const gameName = @"TransRoad USA";
+#if PCNATIVE_CONVERTED
+static NSString *const profileName = @"TransRoad USA/Current";
+#else
+static NSString *const profileName = @"TransRoad USA";
 #endif
 
-#if PCNATIVE_UNITY6
+#if PCNATIVE_CONVERTED
 static NSArray<NSString *> *displayModes(void) {
     CGDirectDisplayID screen = CGMainDisplayID();
     NSDictionary *flags = @{(__bridge NSString *)kCGDisplayShowDuplicateLowResolutionModes: @YES};
@@ -45,6 +46,35 @@ static NSString *localized(NSString *de, NSString *en) {
     return [NSLocale.preferredLanguages.firstObject hasPrefix:@"de"] ? de : en;
 }
 
+static NSString *languageTitle(NSString *name) {
+    return [name isEqualToString:@"Deutsch"] ? localized(@"Deutsch", @"German") : name;
+}
+
+static NSDictionary<NSString *, NSString *> *languages(NSURL *game) {
+    NSURL *directory = [game URLByAppendingPathComponent:@"TransRoadUSA_Data/Localization"];
+    NSMutableDictionary *result = [NSMutableDictionary dictionary];
+#define LANGUAGE(id, locale, title) \
+    if ([NSFileManager.defaultManager fileExistsAtPath: \
+        [directory URLByAppendingPathComponent:@#id ".loca"].path]) result[@#id] = languageTitle(@title);
+#include "languages.inc"
+#undef LANGUAGE
+    return result;
+}
+
+static NSString *preferredLanguage(NSDictionary *available) {
+    NSString *host = NSLocale.preferredLanguages.firstObject ?: @"en";
+    NSString *code = [NSLocale componentsFromLocaleIdentifier:host][NSLocaleLanguageCode] ?: @"en";
+    if ([code isEqualToString:@"zh"] && ([host containsString:@"Hant"] || [host hasSuffix:@"-TW"] ||
+        [host hasSuffix:@"-HK"])) code = @"zh_Hant";
+#define LANGUAGE(id, locale, title) \
+    if ([code isEqualToString:@#locale] && available[@#id]) return @#id;
+#include "languages.inc"
+#undef LANGUAGE
+    if (available[@"english"]) return @"english";
+    if (available[@"german"]) return @"german";
+    return [available.allKeys sortedArrayUsingSelector:@selector(compare:)].firstObject;
+}
+
 static int fail(NSString *message, BOOL interactive) {
     fprintf(stderr, "%s\n", message.UTF8String);
     if (interactive) {
@@ -75,12 +105,14 @@ static void label(NSView *parent, NSRect bounds, NSString *title, CGFloat size, 
 
 @interface Launcher : NSObject <NSWindowDelegate>
 @property(nonatomic, strong) NSPopUpButton *presentation;
-#if PCNATIVE_UNITY6
+#if PCNATIVE_CONVERTED
 @property(nonatomic, strong) NSPopUpButton *resolution;
 @property(nonatomic, strong) NSButton *dispatcher;
 @property(nonatomic, strong) NSArray<NSString *> *modes;
 #endif
 @property(nonatomic, strong) NSButton *hud;
+@property(nonatomic, strong) NSPopUpButton *language;
+@property(nonatomic, strong) NSDictionary *languages;
 @property(nonatomic, strong) NSURL *state;
 @end
 
@@ -121,8 +153,8 @@ static void label(NSView *parent, NSRect bounds, NSString *title, CGFloat size, 
         label(sidebar,NSMakeRect(22,278,178,32),@"TransRoad",25,NSColor.whiteColor);
         label(sidebar,NSMakeRect(22,244,178,34),@"USA",24,accent);
     }
-#if PCNATIVE_UNITY6
-    label(sidebar,NSMakeRect(22,190,178,28),@"Unity 6",17,cover ? accent : muted);
+#if PCNATIVE_CONVERTED
+    if (cover) label(sidebar,NSMakeRect(22,186,178,30),gameName,18,accent);
 #endif
     NSBundle *bundle = NSBundle.mainBundle;
     NSString *version = [bundle objectForInfoDictionaryKey:@"PCNativeGameVersion"];
@@ -140,7 +172,7 @@ static void label(NSView *parent, NSRect bounds, NSString *title, CGFloat size, 
     [self.presentation addItemsWithTitles:@[localized(@"Fenster",@"Window"),localized(@"Vollbild",@"Fullscreen")]];
     [self.presentation selectItemAtIndex:[settings[@"Fullscreen"] boolValue] ? 1 : 0];
     [card addSubview:self.presentation];
-#if PCNATIVE_UNITY6
+#if PCNATIVE_CONVERTED
     self.resolution = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(313,58,269,32) pullsDown:NO];
     for (NSString *size in self.modes) {
         [self.resolution addItemWithTitle:[size stringByReplacingOccurrencesOfString:@"x" withString:@" × "]];
@@ -151,16 +183,29 @@ static void label(NSView *parent, NSRect bounds, NSString *title, CGFloat size, 
 #else
     label(card,NSMakeRect(315,65,264,22),@"1920 × 1080",14,NSColor.whiteColor);
 #endif
+    label(card,NSMakeRect(20,18,264,22),localized(@"Spielsprache",@"Game language"),14,NSColor.whiteColor);
+    self.language = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(313,10,269,32) pullsDown:NO];
+    NSString *automatic = preferredLanguage(self.languages);
+    NSString *name = self.languages[automatic];
+    [self.language addItemWithTitle:[NSString stringWithFormat:localized(@"System (%@)",@"System (%@)"),name]];
+    self.language.lastItem.representedObject = @"auto";
+    for (NSString *key in [self.languages.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
+        [self.language addItemWithTitle:self.languages[key]];
+        self.language.lastItem.representedObject = key;
+    }
+    NSInteger index = [self.language indexOfItemWithRepresentedObject:settings[@"Language"] ?: @"auto"];
+    [self.language selectItemAtIndex:MAX(0,index)];
+    [card addSubview:self.language];
     self.hud = [NSButton checkboxWithTitle:localized(@"Metal-HUD einblenden",@"Show Metal HUD") target:nil action:nil];
-    self.hud.frame = NSMakeRect(20,18,559,24);
+    self.hud.frame = NSMakeRect(242,146,570,24);
     self.hud.state = [settings[@"HUD"] boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
-    [card addSubview:self.hud];
-#if PCNATIVE_UNITY6
+    [root addSubview:self.hud];
+#if PCNATIVE_CONVERTED
     self.dispatcher = [NSButton checkboxWithTitle:localized(@"Automatischer Disponent",@"Automatic dispatcher") target:nil action:nil];
-    self.dispatcher.frame = NSMakeRect(242,130,594,26);
+    self.dispatcher.frame = NSMakeRect(242,115,594,26);
     self.dispatcher.state = [settings[@"Dispatcher"] boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
     [root addSubview:self.dispatcher];
-    label(root,NSMakeRect(262,101,575,23),localized(@"Bucht rentable Rückfrachten für Fahrpläne mit einem Auftrag.",
+    label(root,NSMakeRect(262,89,575,23),localized(@"Bucht rentable Rückfrachten für Fahrpläne mit einem Auftrag.",
         @"Books profitable return loads for single-contract schedules."),13,muted);
 #else
     label(root,NSMakeRect(242,125,595,22),localized(@"Offline · Spielstände auf diesem Mac",@"Offline · Saved games on this Mac"),13,muted);
@@ -184,12 +229,13 @@ static void label(NSView *parent, NSRect bounds, NSString *title, CGFloat size, 
     NSModalResponse result = [application runModalForWindow:window];
     [window orderOut:nil];
     if (result != NSModalResponseOK) return NO;
-#if PCNATIVE_UNITY6
+#if PCNATIVE_CONVERTED
     settings[@"Resolution"] = self.resolution.selectedItem.representedObject;
     settings[@"Dispatcher"] = @(self.dispatcher.state == NSControlStateValueOn);
 #endif
     settings[@"Fullscreen"] = @(self.presentation.indexOfSelectedItem == 1);
     settings[@"HUD"] = @(self.hud.state == NSControlStateValueOn);
+    settings[@"Language"] = self.language.selectedItem.representedObject;
     return YES;
 }
 @end
@@ -204,7 +250,7 @@ int main(int argc, char **argv) {
         BOOL muted = [env[@"PCNATIVE_TEST_MUTED"] isEqualToString:@"1"];
         BOOL diagnostics = [args containsObject:@"--diagnostics"];
         NSURL *state = [[fm URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject
-                        URLByAppendingPathComponent:[@"PCNative" stringByAppendingPathComponent:gameName] isDirectory:YES];
+                        URLByAppendingPathComponent:[@"PCNative" stringByAppendingPathComponent:profileName] isDirectory:YES];
         if (env[@"PCNATIVE_STATE_DIR"].length)
             state = [NSURL fileURLWithPath:env[@"PCNATIVE_STATE_DIR"] isDirectory:YES];
         NSURL *saves = [state URLByAppendingPathComponent:@"users/wintomac/Documents/TransRoad/Savegames" isDirectory:YES];
@@ -213,7 +259,7 @@ int main(int argc, char **argv) {
             return fail(error.localizedDescription,interactive);
         NSURL *config = [state URLByAppendingPathComponent:@"Launcher.plist"];
         NSMutableDictionary *settings = [NSMutableDictionary dictionaryWithContentsOfURL:config] ?: [NSMutableDictionary dictionary];
-#if PCNATIVE_UNITY6
+#if PCNATIVE_CONVERTED
         NSArray<NSString *> *modes = displayModes();
         NSURL *gameSize = [state URLByAppendingPathComponent:@"users/wintomac/Documents/TransRoad/DisplayMode.txt"];
         NSString *selected = [NSString stringWithContentsOfURL:gameSize encoding:NSUTF8StringEncoding error:nil];
@@ -221,17 +267,21 @@ int main(int argc, char **argv) {
 #else
         [settings removeObjectForKey:@"Resolution"];
 #endif
+        NSURL *game = [bundle.resourceURL URLByAppendingPathComponent:@"GameData" isDirectory:YES];
+        NSDictionary *available = languages(game);
+        if (!available.count) return fail(localized(@"Keine Sprachdateien gefunden.",@"No language files found."),interactive);
         if (interactive) {
             Launcher *launcher = [Launcher new];
+            launcher.languages = available;
             launcher.state = saves;
-#if PCNATIVE_UNITY6
+#if PCNATIVE_CONVERTED
             launcher.modes = modes;
 #endif
             if (![launcher show:settings]) return 0;
             if (![settings writeToURL:config error:&error]) return fail(error.localizedDescription,YES);
         }
         BOOL fullscreen = [settings[@"Fullscreen"] boolValue];
-#if PCNATIVE_UNITY6
+#if PCNATIVE_CONVERTED
         NSString *size = preferredSize(modes,settings[@"Resolution"]);
         if (interactive && ![size writeToURL:gameSize atomically:YES encoding:NSUTF8StringEncoding error:&error])
             return fail(error.localizedDescription,YES);
@@ -246,7 +296,6 @@ int main(int argc, char **argv) {
         int lock = open([state URLByAppendingPathComponent:@"game.lock"].fileSystemRepresentation, O_CREAT | O_RDWR,0600);
         if (lock < 0 || flock(lock,LOCK_EX | LOCK_NB))
             return fail(localized(@"Das Spiel läuft bereits.",@"The game is already running."),interactive);
-        NSURL *game = [bundle.resourceURL URLByAppendingPathComponent:@"GameData" isDirectory:YES];
         NSURL *host = [bundle.executableURL.URLByDeletingLastPathComponent URLByAppendingPathComponent:@"transroad-arm64"];
         NSURL *image = [game URLByAppendingPathComponent:@"TransRoadUSA.exe"];
         NSURL *renderer = [bundle.privateFrameworksURL URLByAppendingPathComponent:@"PCNativeDXMT.dylib"];
@@ -256,9 +305,12 @@ int main(int argc, char **argv) {
             if ([key hasPrefix:@"WINTOMAC_"] || [key hasPrefix:@"DXMT_"] || [key hasPrefix:@"Steam"] ||
                 [key hasPrefix:@"STEAM_"] || [key hasPrefix:@"DYLD_"] || [key hasPrefix:@"MONO_"]) unsetenv(key.UTF8String);
         }
+        NSString *language = settings[@"Language"];
+        if (!language || !available[language]) language = preferredLanguage(available);
         NSMutableDictionary *options = [@{
+            @"TRANSROAD_LANGUAGE":language,
             @"WINTOMAC_ROOT":game.path, @"WINTOMAC_DLLPATH":game.path,
-#if PCNATIVE_UNITY6
+#if PCNATIVE_CONVERTED
             @"WINTOMAC_PROFILE_TEMP":@"1",
 #endif
             @"WINTOMAC_APPNAME":gameName, @"WINTOMAC_BUNDLED_ONLY":@"1",
@@ -266,7 +318,7 @@ int main(int argc, char **argv) {
             @"WINTOMAC_JIT":@"interp-control", @"WINTOMAC_JIT_THRESHOLD":@"16",
             @"MONO_DEBUG":@"explicit-null-checks", @"WINTOMAC_IMAGE_MAP_RETRIES":@"3",
             @"WINTOMAC_DESKTOP_SIZE":size,
-#if PCNATIVE_UNITY6
+#if PCNATIVE_CONVERTED
             @"TRANSROAD_DISPLAY_MODES":[modes componentsJoinedByString:@","],
             @"TRANSROAD_DISPATCH":[settings[@"Dispatcher"] boolValue] ? @"1" : @"0",
 #endif
@@ -299,7 +351,7 @@ int main(int argc, char **argv) {
         NSMutableArray *arguments = [@[@"sandbox-exec",@"-p",@"(version 1) (allow default) (deny network*)",
             host.path,image.path,@"-force-d3d11",@"-screen-fullscreen",fullscreen ? @"1" : @"0",
             @"-screen-width",dimensions[0],@"-screen-height",dimensions[1],@"-logFile",@"-"] mutableCopy];
-#if PCNATIVE_UNITY6
+#if PCNATIVE_CONVERTED
         [arguments addObjectsFromArray:@[@"-job-worker-count",@"2"]];
 #endif
         if (muted) [arguments addObject:@"-noaudio"];

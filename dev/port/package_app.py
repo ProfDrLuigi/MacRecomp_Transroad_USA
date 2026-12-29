@@ -15,7 +15,7 @@ import tempfile
 from types import SimpleNamespace
 
 PORT = Path(__file__).resolve().parent
-REPO = PORT.parents[1]
+REPO = Path(os.environ["PCNATIVE_ROOT"]).resolve(strict=True)
 DEPS = Path(os.environ.get("PCNATIVE_DEPS_ROOT", "/Volumes/Swap/Recomp-Stuff/PCNative"))
 PROFILE = json.loads((PORT / "inputs.json").read_text())
 APP_NAME = "TransRoad USA"
@@ -83,7 +83,7 @@ def copy_payload_file(source, destination):
     return shutil.copy2(path, destination)
 
 
-def copy_unity6(game, payload):
+def copy_converted(game, payload):
     """Select the converted player and live data, excluding diagnostic backups."""
     data = game / "TransRoadUSA_Data"
     managed = data / "Managed"
@@ -96,7 +96,7 @@ def copy_unity6(game, payload):
     for file in required:
         if not file.is_file():
             raise FileNotFoundError(file)
-    if b"6000.3.19f1" not in (data / "globalgamemanagers").read_bytes()[:128]:
+    if digest(data / "globalgamemanagers") != "45554303b53c4be98fccd6acbb92a43a76dde03939eb50153de42235d1637725":
         raise ValueError("Unexpected Unity player data version")
     if b"DepotTrial" in (managed / "WorldCompat.dll").read_bytes():
         raise ValueError("The fleet test driver is present")
@@ -120,13 +120,13 @@ def copy_unity6(game, payload):
     shutil.copytree(game, payload, ignore=ignore, copy_function=copy_payload_file)
 
 
-def package(build, output, deps, unity6=False):
+def package(build, output, deps, converted=False):
     if output.exists():
         raise FileExistsError(output)
-    if unity6:
-        game = build / "U6World"
-        host = build / "Unity6Host/coi-arm64"
-        bundle_name, version, identifier = APP_NAME + " - Unity 6", "1.0.0", APP_ID + ".unity6"
+    if converted:
+        game = build / "ConvertedWorld"
+        host = build / "ConvertedHost/coi-arm64"
+        bundle_name, version, identifier = APP_NAME, "1.0.0", APP_ID + ".native"
     else:
         game = build / "GameData"
         verify_game(game)
@@ -171,13 +171,13 @@ def package(build, output, deps, unity6=False):
         finally:
             bootstrap_frameworks.unlink()
         run(["/usr/bin/clang", "-arch", "arm64", f"-mmacosx-version-min={DEPLOYMENT_TARGET}",
-             "-O2", "-fobjc-arc", f"-DPCNATIVE_UNITY6={int(unity6)}", str(PORT / "launcher.m"),
+             "-O2", "-fobjc-arc", f"-DPCNATIVE_CONVERTED={int(converted)}", str(PORT / "launcher.m"),
              "-framework", "QuartzCore", "-framework", "AppKit",
              "-framework", "CoreGraphics", "-o", str(launcher)])
 
         payload = resources / "GameData"
-        if unity6:
-            copy_unity6(game, payload)
+        if converted:
+            copy_converted(game, payload)
             runpy.run_path(str(PORT / "coast.py"))["build_coast"](payload / "TransRoadUSA_Data")
             runpy.run_path(str(PORT / "facades.py"))["adjust_facades"](payload / "TransRoadUSA_Data")
             staging = game.resolve().parent
@@ -186,14 +186,14 @@ def package(build, output, deps, unity6=False):
             if (staging / "unpack/UnityPy").is_dir():
                 alignment_env["PYTHONPATH"] = str(staging / "unpack")
             subprocess.run([os.environ.get("TRANSROAD_UNITY_PYTHON", "python3.11"), "-B",
-                            PORT / "align_unity6.py", source / "TransRoadUSA_Data",
+                            PORT / "align_converted.py", source / "TransRoadUSA_Data",
                             game / "TransRoadUSA_Data", payload / "TransRoadUSA_Data"],
                            check=True, env=alignment_env)
             subprocess.run([os.environ.get("TRANSROAD_UNITY_PYTHON", "python3.11"), "-B",
-                            PORT / "unity6_shaders.py", payload / "TransRoadUSA_Data"],
+                            PORT / "converted_shaders.py", payload / "TransRoadUSA_Data"],
                            check=True, env=alignment_env)
             runpy.run_path(str(PORT / "gameplay.py"))["patch_assembly"](
-                payload / "TransRoadUSA_Data/Managed", deps, unity6=True)
+                payload / "TransRoadUSA_Data/Managed", deps, converted=True)
         else:
             shutil.copytree(game, payload, ignore=shutil.ignore_patterns(
                 ".DS_Store", "Player.log", "wintomac_*.txt", "frames.tsv", "tmp"))
@@ -247,8 +247,6 @@ def package(build, output, deps, unity6=False):
             "LSApplicationCategoryType": "public.app-category.games",
             "NSHighResolutionCapable": True,
         }
-        if unity6:
-            info["PCNativeUnityVersion"] = "6000.3.19f1"
         if not icon_result:
             raise ValueError("Missing game icon")
         info["CFBundleIconFile"] = icon.name
@@ -271,9 +269,9 @@ def main():
     parser.add_argument("build", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--deps", type=Path, default=DEPS)
-    parser.add_argument("--unity6", action="store_true", help="package the local U6World and Unity6Host build")
+    parser.add_argument("--converted", action="store_true", help="package the local ConvertedWorld and ConvertedHost build")
     args = parser.parse_args()
-    package(args.build.resolve(strict=True), args.output.resolve(), args.deps.resolve(strict=True), args.unity6)
+    package(args.build.resolve(strict=True), args.output.resolve(), args.deps.resolve(strict=True), args.converted)
     print(args.output)
 
 

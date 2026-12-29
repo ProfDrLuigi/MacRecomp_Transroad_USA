@@ -7,7 +7,7 @@ using Mono.Cecil.Cil;
 
 if (args.Length != 2 || Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(args[0]))) !=
     "932AD5F9D09E213EBC2D4FF72700FA8295A62159049260735FEC57991F4FD545")
-    throw new InvalidDataException("Expected the pinned Unity 6 ES2 build");
+    throw new InvalidDataException("Expected the pinned converted player ES2 build");
 using var module = ModuleDefinition.ReadModule(args[0]);
 var utility = module.GetType("ES2FileUtility");
 var exists = utility.Methods.Single(m => m.Name == "Exists" && m.Parameters.Count == 1);

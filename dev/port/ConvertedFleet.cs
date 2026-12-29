@@ -4,7 +4,7 @@ using System.Linq;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 
-// Unity 6. The original method allocates two lists for every moving truck on every frame.
+// converted player. The original method allocates two lists for every moving truck on every frame.
 // Retain its exact angle calculation and reuse the result until the route or curve window changes.
 var resolver = new DefaultAssemblyResolver();
 resolver.AddSearchDirectory(Path.GetDirectoryName(Path.GetFullPath(args[0])));
@@ -608,9 +608,20 @@ dateIL.Emit(OpCodes.Callvirt, (MethodReference)dateSetter.Operand);
 dateIL.Emit(OpCodes.Ret);
 dateSetter.Operand = setDate;
 
+// Resolve the launcher preference at languageStart, before the menus are built.
+// The in-game options dialog still handles subsequent changes itself.
+var languageStart = module.GetType("Cargo.InitGameStart").NestedTypes
+    .Single(t => t.Name.StartsWith("<Start>")).Methods.Single(m => m.Name == "MoveNext");
+var loadLanguage = languageStart.Body.Instructions.Where(i => i.Operand is MethodReference mr &&
+    mr.DeclaringType.FullName == "Deck13HH.Localization.Localization" && mr.Name == "SetLanguage").ToArray();
+if (loadLanguage.Length != 4) throw new InvalidDataException("Unexpected languageStart language selection");
+var languageStartIL = languageStart.Body.GetILProcessor();
+foreach (var call in loadLanguage)
+    languageStartIL.InsertBefore(call, languageStartIL.Create(OpCodes.Call, UiMethod("StartupLanguage")));
+
 // Some converted controls require explicit transitions. Preserve game
 // events and window parameters, including the sandbox balancing dialog.
-var presentation = helper.GetType("Unity6Presentation");
+var presentation = helper.GetType("ConvertedPresentation");
 MethodReference Present(string name) => module.ImportReference(presentation.Methods.Single(m => m.Name == name));
 MethodDefinition ScreenMethod(string type, string name) =>
     module.GetType("Cargo." + type).Methods.Single(m => m.Name == name && m.HasBody);
@@ -702,7 +713,7 @@ foreach (string fieldName in new[] { "dDB", "sDB", "jobFactory" })
     AppendUnload(unloadIL.Create(OpCodes.Ldarg_0));
     AppendUnload(unloadIL.Create(OpCodes.Ldfld, arrived.DeclaringType.Fields.Single(f => f.Name == fieldName)));
 }
-var dispatch = helper.GetType("Unity6Dispatcher").Methods.Single(m => m.Name == "OnUnload");
+var dispatch = helper.GetType("ConvertedDispatcher").Methods.Single(m => m.Name == "OnUnload");
 AppendUnload(unloadIL.Create(OpCodes.Call, module.ImportReference(dispatch)));
 
 // The converted player's default environment level is two. Include the

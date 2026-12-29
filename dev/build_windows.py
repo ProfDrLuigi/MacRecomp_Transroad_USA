@@ -22,10 +22,11 @@ def stage(work):
     make_icons(ART, work, windows=True)
     shutil.copyfile(ART, work / "Cover.png")
     shutil.copyfile(DEV / "windows.cpp", work / "windows.cpp")
+    shutil.copyfile(DEV / "languages.inc", work / "languages.inc")
     lines = ["struct Entry { const wchar_t *name; const char *hash; };"]
     lines.append(f'constexpr char windowsSaveHash[] = "{MANIFEST["windows_es2"]}";')
-    for name in ("unity6", "steam"):
-        prefix = "unity" if name == "unity6" else name
+    for name in ("converted", "steam"):
+        prefix = name
         entries = MANIFEST["files"][name]
         lines.append(f'constexpr char {prefix}Image[] = "{entries["TransRoadUSA.exe"]}";')
         lines.append(f"const std::vector<Entry> {prefix}Files = {{")

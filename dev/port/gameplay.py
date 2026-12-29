@@ -44,13 +44,14 @@ def apply_gameplay(game, deps):
     if helper.exists():
         raise FileExistsError(helper)
 
-    patch_assembly(managed, deps, unity6=False)
+    patch_assembly(managed, deps, converted=False)
     apply_names(data)
 
 
-def patch_assembly(managed, deps, unity6):
+def patch_assembly(managed, deps, converted):
     assembly = managed / "Assembly-CSharp.dll"
-    tools = runpy.run_path(str(PORT.parent / "pharaoh-a-new-era/local_profile.py"))
+    pcnative = Path(os.environ["PCNATIVE_ROOT"]).resolve(strict=True)
+    tools = runpy.run_path(str(pcnative / "ports/pharaoh-a-new-era/local_profile.py"))
     cecil = deps / tools["CECIL_RELATIVE"]
     if tools["digest"](cecil) != tools["CECIL_SHA256"]:
         raise ValueError("Unexpected Mono.Cecil build")
@@ -67,14 +68,14 @@ def patch_assembly(managed, deps, unity6):
                      "UnityEngine.PhysicsModule", "UnityEngine.ParticleSystemModule", "UnityEngine.UIModule",
                      "UnityEngine.UI", "UnityEngine.AnimationModule", "UnityEngine.InputModule",
                      "UnityEngine.TextRenderingModule", "Assembly-CSharp", "Assembly-CSharp-firstpass", "ES2")
-        defines = ["-define:PCNATIVE_UNITY6"] if unity6 else []
-        if unity6:
+        defines = ["-define:PCNATIVE_CONVERTED"] if converted else []
+        if converted:
             libraries = tuple("UnityEngine.InputLegacyModule" if name == "UnityEngine.InputModule" else name
                               for name in libraries) + ("netstandard", "WorldCompat")
         subprocess.run([dotnet, compiler, "-nologo", "-target:library", "-nostdlib+", "-nowarn:0618", *defines,
                         f"-out:{helper}", *[f"-reference:{managed / (name + '.dll')}" for name in libraries],
-                        PORT / "GameplayFixes.cs", *([PORT / "Unity6Presentation.cs", PORT / "Unity6Dispatcher.cs"] if unity6 else [])], env=env, cwd=work, check=True)
-        tool = work / ("Unity6Fleet.dll" if unity6 else "GameplayPatch.dll")
+                        PORT / "GameplayFixes.cs", *([PORT / "ConvertedPresentation.cs", PORT / "ConvertedDispatcher.cs"] if converted else [])], env=env, cwd=work, check=True)
+        tool = work / ("ConvertedFleet.dll" if converted else "GameplayPatch.dll")
         shutil.copy2(cecil, work / cecil.name)
         subprocess.run([dotnet, compiler, "-nologo", "-target:exe", "-nostdlib+", f"-out:{tool}",
                         f"-reference:{cecil}", *[f"-reference:{path}" for path in sorted(refs.glob("*.dll"))],
@@ -83,7 +84,7 @@ def patch_assembly(managed, deps, unity6):
             "runtimeOptions": {"tfm": tfm, "framework": {"name": "Microsoft.NETCore.App", "version": runtime}}
         }))
         patched = work / "Assembly-CSharp.dll"
-        subprocess.run([dotnet, tool, assembly if unity6 else managed, patched], env=env, cwd=work, check=True)
+        subprocess.run([dotnet, tool, assembly if converted else managed, patched], env=env, cwd=work, check=True)
         shutil.copy2(patched, assembly)
-        if unity6:
+        if converted:
             shutil.copy2(work / "ES2.dll", managed / "ES2.dll")
