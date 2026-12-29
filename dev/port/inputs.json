@@ -1,0 +1,29 @@
+{
+  "appid": 494670,
+  "buildid": 2512424,
+  "unity": "2017.3.0p1",
+  "images": {
+    "TransRoadUSA.exe": "ed366676f3b0b4b6249e60b816e285f201288868e14dcc30ee5180de2dd4cf6f",
+    "UnityPlayer.dll": "fd8cb5cd47369148b3fba2d35e9ba1618c8a1348576a5ec56d21a08fb1aef477",
+    "mono.dll": "770620695af190b00840b4f334c08fadcf819064c773cc4c1fedb5dbd208da22",
+    "MonoPosixHelper.dll": "e5fe78dc28c8ea90b1aef5d8120c68b9a16dcdfc35f9de8cca93e00e94febd09",
+    "CSteamworks.dll": "dff0142e473d32c29563737b8f772c03443ba63f3b521a6f4c1e5069d7f56478",
+    "dxgi.dll": "c398c8e2645314e1b6494714e0ace850e130128c9ee56fc8410c82f9f5e3bbe2",
+    "d3d11.dll": "78b94fd001060668888f292cbf27627049612d222da846daa36b9855283ca0d3",
+    "winemetal.dll": "69be0b1b60c6a21c6dce62d69ae18bc25b3af0a65d84fad880e9d4bd1ca00a8f"
+  },
+  "game_version": "1.2.1",
+  "metadata": {
+    "globalgamemanagers": "18ed0e3400e02fc90ae462acebbdc60a6eb0cc751478cbec1a2635eadeda7f7d",
+    "Assembly-CSharp.dll": "f79b852d2410eed3e3ca4e5285c825eddc35a4899154abd9c0472e3614e23cec",
+    "Assembly-CSharp-firstpass.dll": "1ffe45a903d715a89ab3662f5692818adad590180d488edd2e5a1797997ade7a",
+    "steam_api64.dll": "a0a5ac6dcd3d9255bb9c71bae3a71b6bf90c56f4fce46ff0d65533d7ef89b8d8",
+    "level0": "759e88cc2bfb4bb89d941fc39d471dc9866305fc6b439ac7cf5f9e6e4d2c2e1f",
+    "german.loca": "b960c778deae11833033cac6d4ab26b3598847b0b49aa4b8280815c960cdc083"
+  },
+  "dxmt_host": {
+    "PCNativeDXMTSystem.dylib": "71b028ac5cab2c7dadcc653ad740ada8cdb4aeb92cc5e49009447819d737039f",
+    "PCNativeDXMTWindow.dylib": "f864c6a4b620515a4b832eb479d9f43094d2542813f1729d0d8ece965bd81d52",
+    "PCNativeDXMT.dylib": "1dcc8c19aa521f29d7091eb3923286b67fdce25647f16e19dc1f85366efab2d0"
+  }
+}

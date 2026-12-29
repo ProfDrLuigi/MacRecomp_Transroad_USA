@@ -1,0 +1,360 @@
+#define NOMINMAX
+#include <windows.h>
+#include <shlobj.h>
+#include <gdiplus.h>
+#include <bcrypt.h>
+#include <shellapi.h>
+#include <algorithm>
+#include <array>
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <vector>
+#include "inputs.h"
+
+namespace fs = std::filesystem;
+using std::wstring;
+static constexpr int Browse=101, Start=102, Resolution=103, Full=104, Dispatch=105, Save=106;
+static constexpr int Directory=107, Status=108;
+static constexpr int Width=760, Height=410;
+static constexpr int CoverResource=10;
+static bool german;
+static HWND window;
+static fs::path ini, folder, documents;
+static std::unique_ptr<Gdiplus::Image> cover;
+static IStream *stream;
+static HFONT font, heading;
+static HBRUSH background;
+static bool unity6;
+static const wchar_t *text(const wchar_t *de, const wchar_t *en) { return german ? de : en; }
+static HWND item(int id) { return GetDlgItem(window, id); }
+static void set(int id, const wstring &value) { SetWindowTextW(item(id), value.c_str()); }
+static bool checked(int id) { return SendMessageW(item(id), BM_GETCHECK, 0, 0) == BST_CHECKED; }
+static void tick(int id, bool value) { SendMessageW(item(id), BM_SETCHECK, value ? BST_CHECKED : BST_UNCHECKED, 0); }
+static wstring read(const wchar_t *key, const wchar_t *fallback=L"") {
+    wchar_t result[32768];
+    GetPrivateProfileStringW(L"Launcher", key, fallback, result, 32768, ini.c_str());
+    return result;
+}
+static void write(const wchar_t *key, const wstring &value) {
+    WritePrivateProfileStringW(L"Launcher", key, value.c_str(), ini.c_str());
+}
+static fs::path known(REFKNOWNFOLDERID id) {
+    PWSTR data = nullptr;
+    if (FAILED(SHGetKnownFolderPath(id, KF_FLAG_CREATE, nullptr, &data))) return {};
+    fs::path result(data);
+    CoTaskMemFree(data);
+    return result;
+}
+static bool loadCover() {
+    HRSRC res = FindResourceW(nullptr, MAKEINTRESOURCEW(CoverResource), RT_RCDATA);
+    if (!res) return false;
+    const DWORD size = SizeofResource(nullptr, res);
+    auto memory = GlobalAlloc(GMEM_MOVEABLE, size);
+    if (!memory) return false;
+    memcpy(GlobalLock(memory), LockResource(LoadResource(nullptr, res)), size);
+    GlobalUnlock(memory);
+    if (FAILED(CreateStreamOnHGlobal(memory, TRUE, &stream))) {
+        GlobalFree(memory);
+        return false;
+    }
+    cover.reset(Gdiplus::Image::FromStream(stream));
+    return cover && cover->GetLastStatus() == Gdiplus::Ok;
+}
+static bool fileMatches(const fs::path &path, const char *expected) {
+    HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+        OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    BCRYPT_ALG_HANDLE algorithm = nullptr;
+    BCRYPT_HASH_HANDLE hash = nullptr;
+    std::array<unsigned char, 32> bytes{};
+    bool good = BCryptOpenAlgorithmProvider(&algorithm, BCRYPT_SHA256_ALGORITHM, nullptr, 0) == 0 &&
+        BCryptCreateHash(algorithm, &hash, nullptr, 0, nullptr, 0, 0) == 0;
+    std::vector<unsigned char> buffer(1024 * 1024);
+    while (good) {
+        DWORD count;
+        if (!ReadFile(file, buffer.data(), DWORD(buffer.size()), &count, nullptr)) { good = false; break; }
+        if (!count) break;
+        good = BCryptHashData(hash, buffer.data(), count, 0) == 0;
+    }
+    if (good) good = BCryptFinishHash(hash, bytes.data(), DWORD(bytes.size()), 0) == 0;
+    if (hash) BCryptDestroyHash(hash);
+    if (algorithm) BCryptCloseAlgorithmProvider(algorithm, 0);
+    CloseHandle(file);
+    const char digits[] = "0123456789abcdef";
+    for (size_t i = 0; good && i < bytes.size(); ++i)
+        good = expected[i*2] == digits[bytes[i] >> 4] && expected[i*2+1] == digits[bytes[i] & 15];
+    return good;
+}
+static bool identify() {
+    if (folder.empty()) return false;
+    auto image = folder / L"TransRoadUSA.exe";
+    unity6 = fileMatches(image, unityImage);
+    return unity6 || fileMatches(image, steamImage);
+}
+static wstring verify() {
+    if (!identify()) return text(L"TransRoadUSA.exe fehlt oder hat eine andere Version.",
+                                 L"TransRoadUSA.exe is missing or has a different version.");
+    for (const auto &file : (unity6 ? unityFiles : steamFiles)) {
+        if (fileMatches(folder / file.name, file.hash)) continue;
+        if (unity6 && wstring(file.name) == L"TransRoadUSA_Data/Managed/ES2.dll" &&
+            fileMatches(folder / file.name, windowsSaveHash)) continue;
+        return file.name;
+    }
+    if (unity6) {
+        for (auto name : {L"dxgi.dll", L"d3d11.dll", L"winemetal.dll"}) {
+            if (GetFileAttributesW((folder / name).c_str()) != INVALID_FILE_ATTRIBUTES)
+                return text(L"Bitte einen Windows-Ordner ohne Mac-Renderer wählen.",
+                            L"Select a Windows folder without the Mac renderer.");
+        }
+    }
+    return {};
+}
+static void refresh() {
+    set(Directory,folder.wstring());
+    SendMessageW(item(Directory),EM_SETSEL,0,-1);
+    SendMessageW(item(Directory),EM_SETSEL,-1,-1);
+    bool valid = identify();
+    EnableWindow(item(Dispatch), valid && unity6);
+    EnableWindow(item(Start), valid);
+    set(Status, !valid ? text(L"Spielordner mit TransRoadUSA.exe auswählen.", L"Select the folder containing TransRoadUSA.exe.")
+                       : unity6 ? L"Unity 6   ·   6000.3.19f1" : text(L"Windows-Steam-Fassung", L"Windows Steam edition"));
+}
+static void choose() {
+    IFileDialog *dialog = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)))) return;
+    DWORD options;
+    if (SUCCEEDED(dialog->GetOptions(&options)))
+        dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+    if (SUCCEEDED(dialog->Show(window))) {
+        IShellItem *selection = nullptr;
+        if (SUCCEEDED(dialog->GetResult(&selection))) {
+            PWSTR path = nullptr;
+            if (SUCCEEDED(selection->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
+                folder = path;
+                CoTaskMemFree(path);
+                refresh();
+            }
+            selection->Release();
+        }
+    }
+    dialog->Release();
+}
+static bool validSize(const wstring &value) {
+    auto x = value.find(L'x');
+    return x >= 3 && x <= 5 && value.size() >= x+4 && value.size() <= x+6 &&
+        value.find_first_not_of(L"0123456789") == x && value.find_first_not_of(L"0123456789",x+1) == wstring::npos;
+}
+static int play(const wstring &size, bool full, bool dispatch, bool muted, const wstring &log, bool wait) {
+    if (!validSize(size)) return 2;
+    std::error_code err;
+    fs::create_directories(documents, err);
+    if (err) return 2;
+    auto image = folder / L"TransRoadUSA.exe";
+    auto x = size.find(L'x');
+    wstring command = L"\"" + image.wstring() + L"\" -force-d3d11 -screen-fullscreen " + (full?L"1":L"0")
+        + L" -screen-width " + size.substr(0,x) + L" -screen-height " + size.substr(x+1);
+    if (unity6) {
+        command += L" -job-worker-count 2";
+        SetEnvironmentVariableW(L"WINTOMAC_DESKTOP_SIZE", size.c_str());
+        SetEnvironmentVariableW(L"WINTOMAC_FORCE_WINDOWED", full ? L"0" : L"1");
+        SetEnvironmentVariableW(L"TRANSROAD_DISPATCH", dispatch ? L"1" : L"0");
+        SetEnvironmentVariableW(L"TRANSROAD_DISPLAY_MODES", L"1280x720,1400x900,1600x900,1920x1080,2560x1440,3840x2160");
+    }
+    if (muted) command += L" -noaudio";
+    if (!log.empty()) command += L" -logFile \"" + log + L"\"";
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    if (!CreateProcessW(image.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr,
+                        folder.c_str(), &startup, &process)) return 2;
+    CloseHandle(process.hThread);
+    if (wait) WaitForSingleObject(process.hProcess, INFINITE);
+    CloseHandle(process.hProcess);
+    return 0;
+}
+static void start() {
+    set(Status,text(L"Spieldateien werden geprüft …",L"Verifying game files …"));
+    UpdateWindow(window);
+    auto error = verify();
+    if (!error.empty()) {
+        set(Status,text(L"Prüfung fehlgeschlagen",L"Verification failed"));
+        MessageBoxW(window,error.c_str(),L"TransRoad USA",MB_ICONERROR);
+        return;
+    }
+    wchar_t size[32];
+    GetWindowTextW(item(Resolution),size,32);
+    write(L"Folder",folder.wstring());
+    write(L"Resolution",size);
+    write(L"Fullscreen",checked(Full)?L"1":L"0");
+    write(L"Dispatcher",checked(Dispatch)?L"1":L"0");
+    if (play(size,checked(Full),checked(Dispatch),false,L"",false)) {
+        set(Status,text(L"Spielstart fehlgeschlagen.",L"Could not launch the game."));
+        return;
+    }
+    DestroyWindow(window);
+}
+static HWND control(const wchar_t *kind, const wchar_t *title, int id, int x, int y, int width, int height, DWORD style=0) {
+    HWND h = CreateWindowExW(0,kind,title,WS_VISIBLE | WS_CHILD | style,x,y,width,height,window,
+        reinterpret_cast<HMENU>(INT_PTR(id)),GetModuleHandleW(nullptr),nullptr);
+    SendMessageW(h,WM_SETFONT,WPARAM(font),TRUE);
+    return h;
+}
+static void controls() {
+    auto title = control(L"STATIC",L"TransRoad USA",0,247,22,425,40);
+    SendMessageW(title,WM_SETFONT,WPARAM(heading),TRUE);
+    control(L"STATIC",text(L"Spielordner",L"Game folder"),0,247,78,300,26);
+    control(L"EDIT",L"",Directory,247,107,351,26,ES_READONLY|ES_AUTOHSCROLL|WS_BORDER);
+    control(L"BUTTON",text(L"Auswählen …",L"Browse …"),Browse,612,102,124,34,WS_TABSTOP);
+    control(L"STATIC",L"",Status,247,141,490,28);
+    control(L"STATIC",text(L"Auflösung",L"Resolution"),0,247,185,158,28);
+    auto combo = control(L"COMBOBOX",L"",Resolution,409,179,187,190,WS_TABSTOP|CBS_DROPDOWNLIST|WS_VSCROLL);
+    for (auto size : {L"1280x720",L"1400x900",L"1600x900",L"1920x1080",L"2560x1440",L"3840x2160"})
+        SendMessageW(combo,CB_ADDSTRING,0,LPARAM(size));
+    auto chosen = read(L"Resolution",L"1400x900");
+    if (SendMessageW(combo,CB_SELECTSTRING,-1,LPARAM(chosen.c_str())) == CB_ERR)
+        SendMessageW(combo,CB_SETCURSEL,3,0);
+    control(L"BUTTON",text(L"Vollbild",L"Fullscreen"),Full,612,180,120,28,BS_AUTOCHECKBOX|WS_TABSTOP);
+    tick(Full,read(L"Fullscreen") == L"1");
+    control(L"BUTTON",text(L"Automatischer Disponent",L"Automatic dispatcher"),Dispatch,247,237,480,26,
+        BS_AUTOCHECKBOX|WS_TABSTOP);
+    tick(Dispatch,read(L"Dispatcher") == L"1");
+    control(L"STATIC",text(L"Rentable Rückfrachten für Fahrpläne mit einem Auftrag.\nVerfügbar in der Unity-6-Fassung.",
+        L"Profitable return loads for single-contract schedules.\nAvailable in the Unity 6 edition."),0,269,266,465,52);
+    control(L"BUTTON",text(L"Spielstände öffnen",L"Open saves"),Save,247,348,177,38,WS_TABSTOP);
+    control(L"BUTTON",text(L"Starten",L"Play"),Start,601,348,135,38,BS_DEFPUSHBUTTON|WS_TABSTOP);
+    control(L"STATIC",text(L"Spielversion 1.2.1",L"Game version 1.2.1"),0,22,338,206,25);
+    control(L"STATIC",text(L"App-Version 1.0.0",L"App version 1.0.0"),0,22,366,206,25);
+    refresh();
+}
+static LRESULT CALLBACK handle(HWND h, UINT msg, WPARAM w, LPARAM l) {
+    switch (msg) {
+        case WM_COMMAND:
+            switch (LOWORD(w)) {
+                case Browse: choose(); return 0;
+                case Start: if (IsWindowEnabled(item(Start))) start(); return 0;
+                case Save: {
+                    std::error_code err;
+                    fs::create_directories(documents,err);
+                    if (!err) ShellExecuteW(h,L"open",documents.c_str(),nullptr,nullptr,SW_SHOW);
+                    return 0;
+                }
+            }
+            break;
+        case WM_CTLCOLORSTATIC:
+            SetTextColor(HDC(w),RGB(230,239,250));
+            SetBkMode(HDC(w),TRANSPARENT);
+            return LRESULT(background);
+        case WM_PAINT: {
+            PAINTSTRUCT paint;
+            HDC dc = BeginPaint(h,&paint);
+            {
+                Gdiplus::Graphics graphics(dc);
+                graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+                graphics.DrawImage(cover.get(),20,22,204,202);
+            }
+            EndPaint(h,&paint);
+            return 0;
+        }
+        case WM_DESTROY: PostQuitMessage(0); return 0;
+    }
+    return DefWindowProcW(h,msg,w,l);
+}
+static int show(HINSTANCE instance) {
+    background = CreateSolidBrush(RGB(20,33,49));
+    font = CreateFontW(-17,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
+    heading = CreateFontW(-30,0,0,0,FW_BOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
+    WNDCLASSW cls{};
+    cls.hInstance=instance;
+    cls.lpszClassName=L"TransRoadLauncher";
+    cls.lpfnWndProc=handle;
+    cls.hbrBackground=background;
+    cls.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));
+    cls.hCursor=LoadCursorW(nullptr,IDC_ARROW);
+    if (!RegisterClassW(&cls)) return 2;
+    RECT rect{0,0,Width,Height};
+    DWORD style=WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+    AdjustWindowRect(&rect,style,FALSE);
+    int width=rect.right-rect.left, height=rect.bottom-rect.top;
+    window=CreateWindowW(cls.lpszClassName,L"TransRoad USA",style,
+        (GetSystemMetrics(SM_CXSCREEN)-width)/2,(GetSystemMetrics(SM_CYSCREEN)-height)/2,
+        width,height,nullptr,nullptr,instance,nullptr);
+    if (!window) return 2;
+    controls();
+    ShowWindow(window,SW_SHOW);
+    MSG message;
+    while (GetMessageW(&message,nullptr,0,0)>0) {
+        if (message.message==WM_KEYDOWN && message.wParam==VK_ESCAPE) { DestroyWindow(window); continue; }
+        if (!IsDialogMessageW(window,&message)) {
+            TranslateMessage(&message);
+            DispatchMessageW(&message);
+        }
+    }
+    DeleteObject(font);
+    DeleteObject(heading);
+    DeleteObject(background);
+    return 0;
+}
+static int launch(HINSTANCE instance) {
+    german = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_GERMAN;
+    auto local = known(FOLDERID_LocalAppData);
+    auto docs = known(FOLDERID_Documents);
+    if (local.empty() || docs.empty()) return 2;
+    documents = docs / L"TransRoad/Savegames";
+    ini = local / L"TransRoad USA Wrapper" / L"Launcher.ini";
+    std::error_code error;
+    fs::create_directories(ini.parent_path(),error);
+    if (error) return 2;
+    wchar_t executable[32768];
+    const DWORD length = GetModuleFileNameW(instance, executable, 32768);
+    if (!length || length >= 32768) return 2;
+    const auto adjacent = fs::path(executable).parent_path();
+    if (GetFileAttributesW((adjacent / L"TransRoadUSA.exe").c_str()) != INVALID_FILE_ATTRIBUTES)
+        folder = adjacent;
+    else
+        folder = read(L"Folder");
+    if (folder.empty()) {
+        wchar_t steam[32768];
+        DWORD bytes = sizeof(steam);
+        if (RegGetValueW(HKEY_CURRENT_USER,L"Software\\Valve\\Steam",L"SteamPath",RRF_RT_REG_SZ,
+                nullptr,steam,&bytes)==ERROR_SUCCESS)
+            folder = fs::path(steam) / L"steamapps/common/TransRoad USA";
+    }
+    int count;
+    auto args = CommandLineToArgvW(GetCommandLineW(),&count);
+    if (!args) return 2;
+    bool direct=false, check=false, full=false, dispatch=false, mute=false;
+    wstring size=L"1400x900", log;
+    for (int i=1;i<count;++i) {
+        wstring arg=args[i];
+        if (arg==L"--verify") check=true;
+        else if (arg==L"--play") direct=true;
+        else if (arg==L"--fullscreen") full=true;
+        else if (arg==L"--dispatcher") dispatch=true;
+        else if (arg==L"--mute") mute=true;
+        else if (i+1<count && arg==L"--game") folder=args[++i];
+        else if (i+1<count && arg==L"--size") size=args[++i];
+        else if (i+1<count && arg==L"--log") log=args[++i];
+        else { LocalFree(args); return 2; }
+    }
+    LocalFree(args);
+    if (check || direct) {
+        if (!verify().empty()) return 2;
+        if (check) return 0;
+        return play(size,full,dispatch,mute,log,true);
+    }
+    return show(instance);
+}
+int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int) {
+    SetProcessDPIAware();
+    CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
+    ULONG_PTR token;
+    Gdiplus::GdiplusStartupInput input;
+    if (Gdiplus::GdiplusStartup(&token,&input,nullptr)!=Gdiplus::Ok) return 2;
+    const int result=loadCover() ? launch(instance) : 2;
+    cover.reset();
+    if (stream) stream->Release();
+    Gdiplus::GdiplusShutdown(token);
+    CoUninitialize();
+    return result;
+}
